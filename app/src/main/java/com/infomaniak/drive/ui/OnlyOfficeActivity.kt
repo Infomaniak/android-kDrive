@@ -52,6 +52,7 @@ import androidx.webkit.WebViewFeature
 import com.infomaniak.core.common.extensions.isNightModeEnabled
 import com.infomaniak.core.legacy.utils.UtilsUi.openUrl
 import com.infomaniak.core.legacy.utils.showToast
+import com.infomaniak.core.network.AUTOLOG_URL
 import com.infomaniak.core.sentry.SentryLog
 import com.infomaniak.core.twofactorauth.front.TwoFactorAuthApprovalAutoManagedBottomSheet
 import com.infomaniak.core.twofactorauth.front.addComposeOverlay
@@ -85,6 +86,11 @@ class OnlyOfficeActivity : AppCompatActivity() {
         addComposeOverlay {
             TwoFactorAuthApprovalAutoManagedBottomSheet(twoFactorAuthManager, isInDarkTheme = isNightModeEnabled())
         }
+
+        // The web app has no meaningful WebView history: its first entry is the autolog URL, which only
+        // exists to authenticate the user before redirecting to the editor. Going back there (from either
+        // the system back or the web app's back button) must close the editor instead.
+        onBackPressedDispatcher.addCallback { finish() }
 
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
 
@@ -120,9 +126,39 @@ class OnlyOfficeActivity : AppCompatActivity() {
     private fun buildWebViewClient(): WebViewClient = object : WebViewClientCompat() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val uri = request.url
-            if (uri.scheme == "https" && uri.host == kDriveHost) return false
+            if (uri.scheme != "https") {
+                openUrl(uri.toString())
+                return true
+            }
+            // Let the document editor load. The kDrive web app may serve it directly on the kDrive
+            // host, or under the KSuite host.
+            if (isOfficeUrl(uri)) return false
+            // Any other web app navigation (the autolog URL used to open the editor, or the web
+            // app's back button going to the file list) means the user is leaving the editor:
+            // close the activity to return to the app instead of opening the browser or showing
+            // the web app in the WebView.
+            if (isKDriveWebAppUrl(uri)) {
+                finish()
+                return true
+            }
+            // Genuinely external links still open in the browser.
             openUrl(uri.toString())
             return true
+        }
+    }
+
+    private fun isKDriveWebAppUrl(uri: Uri): Boolean {
+        if (uri.host == kDriveHost) return true
+        return (uri.host == KSUITE_HOST && uri.path?.startsWith(KSUITE_KDRIVE_WEBAPP_PATH) == true)
+            || uri.toString().startsWith(AUTOLOG_URL)
+    }
+
+    private fun isOfficeUrl(uri: Uri): Boolean {
+        val path = uri.path ?: return false
+        return when (uri.host) {
+            kDriveHost -> path.startsWith(OFFICE_PATH)
+            KSUITE_HOST -> path.startsWith(KSUITE_OFFICE_PATH)
+            else -> false
         }
     }
 
@@ -222,10 +258,6 @@ class OnlyOfficeActivity : AppCompatActivity() {
                 Sentry.captureException(activityNotFoundException) { scope -> scope.level = SentryLevel.WARNING }
             }
         }
-
-        onBackPressedDispatcher.addCallback {
-            with(binding.webView) { if (canGoBack()) goBack() else finish() }
-        }
     }
 
     private inner class OnlyOfficeWebChromeClient : WebChromeClient() {
@@ -263,6 +295,10 @@ class OnlyOfficeActivity : AppCompatActivity() {
 
     companion object {
         private val TAG = OnlyOfficeActivity::class.java.simpleName
+        private const val KSUITE_HOST = "ksuite.infomaniak.com"
+        private const val KSUITE_KDRIVE_WEBAPP_PATH = "/kdrive/"
+        private const val OFFICE_PATH = "/app/office/"
+        private const val KSUITE_OFFICE_PATH = "/kdrive/app/office/"
         const val ONLYOFFICE_URL_TAG = "office_url_tag"
         const val ONLYOFFICE_FILENAME_TAG = "office_filename_tag"
     }
