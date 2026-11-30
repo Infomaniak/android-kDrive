@@ -18,6 +18,7 @@ plugins {
 }
 
 val appCompileSdk: Int = rootProject.extra["appCompileSdk"] as Int
+val appCompileSdkMinor: Int = rootProject.extra["appCompileSdkMinor"] as Int
 val appTargetSdk: Int = rootProject.extra["appTargetSdk"] as Int
 val appMinSdk: Int = rootProject.extra["appMinSdk"] as Int
 val javaVersion: JavaVersion = rootProject.extra["javaVersion"] as JavaVersion
@@ -27,6 +28,7 @@ android {
     namespace = "com.infomaniak.drive"
 
     compileSdk = appCompileSdk
+    compileSdkMinor = appCompileSdkMinor
 
     ndkVersion = "30.0.14904198"
 
