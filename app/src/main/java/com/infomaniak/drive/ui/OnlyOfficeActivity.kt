@@ -132,33 +132,18 @@ class OnlyOfficeActivity : AppCompatActivity() {
             }
             // Let the document editor load. The kDrive web app may serve it directly on the kDrive
             // host, or under the KSuite host.
-            if (isOfficeUrl(uri)) return false
+            if (isOfficeUrl(uri, kDriveHost)) return false
             // Any other web app navigation (the autolog URL used to open the editor, or the web
             // app's back button going to the file list) means the user is leaving the editor:
             // close the activity to return to the app instead of opening the browser or showing
             // the web app in the WebView.
-            if (isKDriveWebAppUrl(uri)) {
+            if (isKDriveWebAppUrl(uri, kDriveHost)) {
                 finish()
                 return true
             }
             // Genuinely external links still open in the browser.
             openUrl(uri.toString())
             return true
-        }
-    }
-
-    private fun isKDriveWebAppUrl(uri: Uri): Boolean {
-        if (uri.host == kDriveHost) return true
-        return (uri.host == KSUITE_HOST && uri.path?.startsWith(KSUITE_KDRIVE_WEBAPP_PATH) == true)
-            || uri.toString().startsWith(AUTOLOG_URL)
-    }
-
-    private fun isOfficeUrl(uri: Uri): Boolean {
-        val path = uri.path ?: return false
-        return when (uri.host) {
-            kDriveHost -> path.startsWith(OFFICE_PATH)
-            KSUITE_HOST -> path.startsWith(KSUITE_OFFICE_PATH)
-            else -> false
         }
     }
 
@@ -301,5 +286,24 @@ class OnlyOfficeActivity : AppCompatActivity() {
         private const val KSUITE_OFFICE_PATH = "/kdrive/app/office/"
         const val ONLYOFFICE_URL_TAG = "office_url_tag"
         const val ONLYOFFICE_FILENAME_TAG = "office_filename_tag"
+
+        private fun kSuiteKDrivePath(uri: Uri): String? {
+            if (uri.host != KSUITE_HOST) return null
+            val path = uri.path ?: return null
+            val index = path.indexOf(KSUITE_KDRIVE_WEBAPP_PATH)
+            return if (index >= 0) path.substring(index) else null
+        }
+
+        internal fun isKDriveWebAppUrl(uri: Uri, kDriveHost: String?): Boolean {
+            return uri.host == kDriveHost || kSuiteKDrivePath(uri) != null || uri.toString().startsWith(AUTOLOG_URL)
+        }
+
+        internal fun isOfficeUrl(uri: Uri, kDriveHost: String?): Boolean {
+            return if (uri.host == kDriveHost) {
+                uri.path?.startsWith(OFFICE_PATH) == true
+            } else {
+                kSuiteKDrivePath(uri)?.startsWith(KSUITE_OFFICE_PATH) == true
+            }
+        }
     }
 }
