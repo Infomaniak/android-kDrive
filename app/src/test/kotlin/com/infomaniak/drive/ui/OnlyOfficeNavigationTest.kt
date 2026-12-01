@@ -18,8 +18,11 @@
 package com.infomaniak.drive.ui
 
 import android.net.Uri
+import com.infomaniak.core.network.AUTOLOG_URL
+import com.infomaniak.drive.ui.OnlyOfficeActivity.Companion.NavigationAction
 import io.mockk.every
 import io.mockk.mockk
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -31,6 +34,7 @@ class OnlyOfficeNavigationTest {
     private fun uri(host: String, path: String): Uri = mockk {
         every { this@mockk.host } returns host
         every { this@mockk.path } returns path
+        every { this@mockk.scheme } returns "https"
         every { this@mockk.toString() } returns "https://$host$path"
     }
 
@@ -68,5 +72,39 @@ class OnlyOfficeNavigationTest {
         assertTrue(OnlyOfficeActivity.isOfficeUrl(editor, kDriveHost))
         assertFalse(OnlyOfficeActivity.isOfficeUrl(fileList, kDriveHost))
         assertTrue(OnlyOfficeActivity.isKDriveWebAppUrl(fileList, kDriveHost))
+    }
+
+    @Test
+    fun `public share previews stay open while share roots exit`() {
+        for ((host, prefix) in listOf(
+            kDriveHost to "",
+            "ksuite.infomaniak.com" to "/kdrive",
+            "ksuite.infomaniak.com" to "/all/kdrive",
+        )) {
+            val preview = uri(host, "$prefix/app/share/123/share-id/preview/text/456")
+            val root = uri(host, "$prefix/app/share/123/share-id")
+            val incomplete = uri(host, "$prefix/app/share/123/share-id/preview/text")
+
+            assertEquals(NavigationAction.LOAD, OnlyOfficeActivity.navigationAction(preview, kDriveHost, true))
+            assertEquals(NavigationAction.CLOSE, OnlyOfficeActivity.navigationAction(root, kDriveHost, true))
+            assertEquals(NavigationAction.CLOSE, OnlyOfficeActivity.navigationAction(incomplete, kDriveHost, true))
+        }
+    }
+
+    @Test
+    fun `web app exits close only for main frame navigations`() {
+        val fileList = uri("ksuite.infomaniak.com", "/all/kdrive/app/drive/123/files/456")
+        val autolog = mockk<Uri> {
+            every { this@mockk.scheme } returns "https"
+            every { this@mockk.host } returns "manager.infomaniak.com"
+            every { this@mockk.toString() } returns AUTOLOG_URL
+        }
+        for (url in listOf(fileList, autolog)) {
+            assertEquals(NavigationAction.CLOSE, OnlyOfficeActivity.navigationAction(url, kDriveHost, true))
+            assertEquals(NavigationAction.LOAD, OnlyOfficeActivity.navigationAction(url, kDriveHost, false))
+        }
+        val external = uri("example.com", "/page")
+        assertEquals(NavigationAction.OPEN_EXTERNAL, OnlyOfficeActivity.navigationAction(external, kDriveHost, true))
+        assertEquals(NavigationAction.OPEN_EXTERNAL, OnlyOfficeActivity.navigationAction(external, kDriveHost, false))
     }
 }

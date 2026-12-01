@@ -126,24 +126,17 @@ class OnlyOfficeActivity : AppCompatActivity() {
     private fun buildWebViewClient(): WebViewClient = object : WebViewClientCompat() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val uri = request.url
-            if (uri.scheme != "https") {
-                openUrl(uri.toString())
-                return true
+            return when (navigationAction(uri, kDriveHost, request.isForMainFrame)) {
+                NavigationAction.LOAD -> false
+                NavigationAction.CLOSE -> {
+                    finish()
+                    true
+                }
+                NavigationAction.OPEN_EXTERNAL -> {
+                    openUrl(uri.toString())
+                    true
+                }
             }
-            // Let the document editor load. The kDrive web app may serve it directly on the kDrive
-            // host, or under the KSuite host.
-            if (isOfficeUrl(uri, kDriveHost)) return false
-            // Any other web app navigation (the autolog URL used to open the editor, or the web
-            // app's back button going to the file list) means the user is leaving the editor:
-            // close the activity to return to the app instead of opening the browser or showing
-            // the web app in the WebView.
-            if (isKDriveWebAppUrl(uri, kDriveHost)) {
-                finish()
-                return true
-            }
-            // Genuinely external links still open in the browser.
-            openUrl(uri.toString())
-            return true
         }
     }
 
@@ -283,9 +276,11 @@ class OnlyOfficeActivity : AppCompatActivity() {
         private const val KSUITE_HOST = "ksuite.infomaniak.com"
         private const val KSUITE_KDRIVE_WEBAPP_PATH = "/kdrive/"
         private const val OFFICE_PATH = "/app/office/"
-        private const val KSUITE_OFFICE_PATH = "/kdrive/app/office/"
+        private val PUBLIC_SHARE_PREVIEW_PATH = Regex("^/app/share/[^/]+/[^/]+/preview/text/[^/]+/?$")
         const val ONLYOFFICE_URL_TAG = "office_url_tag"
         const val ONLYOFFICE_FILENAME_TAG = "office_filename_tag"
+
+        internal enum class NavigationAction { LOAD, CLOSE, OPEN_EXTERNAL }
 
         private fun kSuiteKDrivePath(uri: Uri): String? {
             if (uri.host != KSUITE_HOST) return null
@@ -299,11 +294,21 @@ class OnlyOfficeActivity : AppCompatActivity() {
         }
 
         internal fun isOfficeUrl(uri: Uri, kDriveHost: String?): Boolean {
-            return if (uri.host == kDriveHost) {
-                uri.path?.startsWith(OFFICE_PATH) == true
+            val path = if (uri.host == kDriveHost) {
+                uri.path
             } else {
-                kSuiteKDrivePath(uri)?.startsWith(KSUITE_OFFICE_PATH) == true
+                kSuiteKDrivePath(uri)?.removePrefix("/kdrive")
+            } ?: return false
+            return path.startsWith(OFFICE_PATH) || PUBLIC_SHARE_PREVIEW_PATH.matches(path)
+        }
+
+        internal fun navigationAction(uri: Uri, kDriveHost: String?, isForMainFrame: Boolean): NavigationAction {
+            if (uri.scheme != "https") return NavigationAction.OPEN_EXTERNAL
+            if (isOfficeUrl(uri, kDriveHost)) return NavigationAction.LOAD
+            if (isKDriveWebAppUrl(uri, kDriveHost)) {
+                return if (isForMainFrame) NavigationAction.CLOSE else NavigationAction.LOAD
             }
+            return NavigationAction.OPEN_EXTERNAL
         }
     }
 }
