@@ -25,6 +25,7 @@ internal class OnlyOfficeUrlPolicy(kDriveUrl: String, autologUrl: String) {
     private val kDrive = URI(kDriveUrl)
     private val autolog = URI(autologUrl)
     private val kSuite = URI("https://ksuite.infomaniak.com")
+    private val onlyOffice = URI("https://onlyoffice.infomaniak.com")
 
     enum class InitialLoad { AUTHENTICATED, PUBLIC_SHARE, BLOCK }
     enum class Navigation { LOAD, CLOSE, OPEN_APP, OPEN_BROWSER, BLOCK }
@@ -71,7 +72,7 @@ internal class OnlyOfficeUrlPolicy(kDriveUrl: String, autologUrl: String) {
         return if (isMainFrame && hasGesture && !isRedirect) Navigation.OPEN_BROWSER else Navigation.BLOCK
     }
 
-    fun isTrustedDownload(uri: URI): Boolean = uri.isWebUrl() && (uri.isAt(kDrive) || uri.isAt(kSuite))
+    fun isTrustedDownload(uri: URI): Boolean = uri.isWebUrl() && (uri.isAt(kDrive) || uri.isAt(kSuite) || uri.isAt(onlyOffice))
 
     private fun isAutolog(uri: URI): Boolean = uri.isAt(autolog) && uri.rawPath == autolog.rawPath
 

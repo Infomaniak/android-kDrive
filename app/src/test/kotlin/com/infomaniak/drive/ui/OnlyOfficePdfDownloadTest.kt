@@ -32,18 +32,19 @@ import javax.net.ssl.HttpsURLConnection
 class OnlyOfficePdfDownloadTest {
 
     private val start = URI("https://kdrive.infomaniak.com/document.pdf")
+    private val renderedPdf = URI("https://onlyoffice.infomaniak.com/rendered.pdf")
     private val policy = OnlyOfficeUrlPolicy("https://kdrive.infomaniak.com", "https://manager.infomaniak.com/v3/mobile_login")
 
     @Test
     fun `trusted redirects can return a PDF`() {
-        val redirect = response(302, location = "/rendered.pdf")
+        val redirect = response(302, location = renderedPdf.toString())
         val pdf = "%PDF-1.7\nexample".toByteArray()
         val document = response(200, type = "application/pdf", body = pdf)
         val output = ByteArrayOutputStream()
 
         copyOnlyOfficePdf(start, output, policy::isTrustedDownload) { uri ->
             if (uri == start) redirect else {
-                assertEquals(start.resolve("/rendered.pdf"), uri)
+                assertEquals(renderedPdf, uri)
                 document
             }
         }
@@ -58,6 +59,8 @@ class OnlyOfficePdfDownloadTest {
             "https://example.com/document.pdf",
             "http://kdrive.infomaniak.com/document.pdf",
             "https://kdrive.infomaniak.com:8443/document.pdf",
+            "http://onlyoffice.infomaniak.com/document.pdf",
+            "https://onlyoffice.infomaniak.com:8443/document.pdf",
         )) {
             val redirect = response(302, location = location)
             assertThrows<IOException> {
@@ -87,7 +90,7 @@ class OnlyOfficePdfDownloadTest {
         val document = response(200, type = "application/octet-stream", body = content)
         val output = ByteArrayOutputStream()
 
-        copyOnlyOfficePdf(start, output, policy::isTrustedDownload) { document }
+        copyOnlyOfficePdf(renderedPdf, output, policy::isTrustedDownload) { document }
 
         assertArrayEquals(content, output.toByteArray())
     }

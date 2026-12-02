@@ -98,6 +98,14 @@ class OnlyOfficeNavigationTest {
     }
 
     @Test
+    fun `the print server is not trusted for WebView navigation or authentication`() {
+        val url = "https://onlyoffice.infomaniak.com/rendered.pdf"
+        assertEquals(Navigation.BLOCK, navigate(url, redirect = true))
+        assertEquals(Navigation.BLOCK, navigate(url, mainFrame = false))
+        assertEquals(InitialLoad.BLOCK, policy.initialLoad("$autolog?url=$url"))
+    }
+
+    @Test
     fun `only the expected autolog request can carry the account token`() {
         val editor = "$kDrive/app/office/123/456"
         assertEquals(InitialLoad.AUTHENTICATED, policy.initialLoad("$autolog?url=$editor"))
