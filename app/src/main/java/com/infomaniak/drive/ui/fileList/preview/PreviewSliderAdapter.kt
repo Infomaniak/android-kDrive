@@ -91,5 +91,5 @@ class PreviewSliderAdapter(
 
     override fun containsItem(itemId: Long): Boolean = filePagesIds.contains(itemId)
 
-    private fun File.previewItemId(): Long = (driveId.toLong() shl 32) or (id.toLong() and 0xffffffffL)
+    private fun File.previewItemId(): Long = previewItemId(id, driveId)
 }

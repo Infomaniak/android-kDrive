@@ -92,15 +92,16 @@ class PreviewSliderViewModelTest {
     }
 
     @Test
-    fun `restores additions and removals from a folder preview`() {
+    fun `restores preview changes without conflating files from different drives`() {
         val state = SavedStateHandle(mapOf("fileId" to 12, "parentFolderId" to 4))
         val first = PreviewSliderViewModel(state)
-        first.addedFileIds += 21
-        first.removedFileIds += 15
+        first.recordFileAdded(fileId = 21, driveId = 1)
+        first.recordFileAdded(fileId = 21, driveId = 2)
+        first.recordFileRemoved(fileId = 21, driveId = 1)
 
         val restored = PreviewSliderViewModel(state.copy())
-        assertArrayEquals(intArrayOf(21), restored.addedFileIds)
-        assertArrayEquals(intArrayOf(15), restored.removedFileIds)
+        assertEquals(listOf(21 to 2), restored.addedFileKeys)
+        assertEquals(setOf(21 to 1), restored.removedFileKeys)
     }
 
     private fun SavedStateHandle.copy() = SavedStateHandle(keys().associateWith { get<Any?>(it) })

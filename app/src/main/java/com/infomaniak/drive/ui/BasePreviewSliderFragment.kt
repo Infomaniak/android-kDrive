@@ -57,7 +57,6 @@ import com.infomaniak.drive.ui.fileList.preview.previewPositionAfterRemoval
 import com.infomaniak.drive.ui.fileList.preview.playback.PlaybackUtils
 import com.infomaniak.drive.ui.fileList.preview.playback.PreviewPlaybackFragment
 import com.infomaniak.drive.utils.DrivePermissions
-import com.infomaniak.drive.utils.Utils.NO_PARENT_FOLDER_ID
 import com.infomaniak.drive.utils.Utils.openWith
 import com.infomaniak.drive.utils.openOnlyOfficeDocument
 import com.infomaniak.drive.utils.printPdf
@@ -113,43 +112,9 @@ abstract class BasePreviewSliderFragment : Fragment(), FileInfoActionsView.OnIte
         previewReady.first { it }
     }
 
-    protected fun addPreviewFile(file: File): Boolean {
-        if (!updateStoredList { it + (file.id to file.driveId) }) return false
+    protected fun addPreviewFile(file: File) {
         previewFiles.add(file)
-        if (previewSliderViewModel.parentFolderId != NO_PARENT_FOLDER_ID) {
-            previewSliderViewModel.addedFileIds += file.id
-        } else if (previewSliderViewModel.previewListToken == null) {
-            previewSliderViewModel.fileIds = previewSliderViewModel.fileIds?.plus(file.id)
-            previewSliderViewModel.fileDriveIds = previewSliderViewModel.fileDriveIds?.plus(file.driveId)
-        }
-        return true
-    }
-
-    private fun removePreviewFile(fileId: Int, driveId: Int): Boolean {
-        if (!updateStoredList { keys -> keys.filterNot { it == (fileId to driveId) } }) return false
-        previewFiles.removeAll { it.id == fileId && it.driveId == driveId }
-        if (previewSliderViewModel.parentFolderId != NO_PARENT_FOLDER_ID) {
-            previewSliderViewModel.addedFileIds = previewSliderViewModel.addedFileIds.filterNot { it == fileId }.toIntArray()
-            previewSliderViewModel.removedFileIds += fileId
-        } else if (previewSliderViewModel.previewListToken == null) {
-            previewSliderViewModel.removeFile(fileId, driveId)
-        }
-        return true
-    }
-
-    private fun updateStoredList(update: (List<Pair<Int, Int>>) -> List<Pair<Int, Int>>): Boolean {
-        val token = previewSliderViewModel.previewListToken ?: return true
-        val store = PreviewListStore(requireContext())
-        return try {
-            store.write(token, update(store.read(token)))
-            true
-        } catch (exception: Exception) {
-            Sentry.captureException(exception)
-            store.delete(token)
-            showSnackbar(R.string.anErrorHasOccurred)
-            findNavController().popBackStack()
-            false
-        }
+        previewSliderViewModel.recordFileAdded(file.id, file.driveId)
     }
 
     val mediaPositionsMap: MutableMap<Pair<Int, Int>, Long> = mutableMapOf()
@@ -349,11 +314,12 @@ abstract class BasePreviewSliderFragment : Fragment(), FileInfoActionsView.OnIte
         bottomSheetUpdates.tryEmit(file)
     }
 
-    protected fun removeFileFromSlider(file: File): Boolean? {
+    protected fun removeFileFromSlider(file: File): Boolean {
         val selected = currentFile
         val removedPosition = previewSliderAdapter.getPosition(file)
         if (removedPosition < 0) return false
-        if (!removePreviewFile(file.id, file.driveId)) return null
+        previewFiles.removeAll { it.id == file.id && it.driveId == file.driveId }
+        previewSliderViewModel.recordFileRemoved(file.id, file.driveId)
         restoringInitialPage = true
         val isEmpty = previewSliderAdapter.deleteFile(file)
         if (!isEmpty) {

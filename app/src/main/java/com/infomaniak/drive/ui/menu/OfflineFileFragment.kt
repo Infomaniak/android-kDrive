@@ -28,6 +28,8 @@ import com.infomaniak.drive.utils.Utils
 
 open class OfflineFileFragment : FileSubTypeListFragment() {
 
+    override val previewParentFolderId: Int get() = Utils.OFFLINE_PREVIEW_SOURCE_ID
+
     override var enabledMultiSelectMode: Boolean = true
     override var allowCancellation: Boolean = false
 

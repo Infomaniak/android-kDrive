@@ -85,6 +85,7 @@ object Utils {
     const val ROOT_ID = 1
     const val OTHER_ROOT_ID = -1
     const val NO_PARENT_FOLDER_ID = Int.MIN_VALUE
+    const val OFFLINE_PREVIEW_SOURCE_ID = Int.MIN_VALUE + 1
 
     const val INDETERMINATE_PROGRESS = -1
 
@@ -232,10 +233,7 @@ object Utils {
             var token: String? = null
             var navigated = false
             try {
-                if (
-                    parentFolderId == NO_PARENT_FOLDER_ID &&
-                    (isPublicShare || previewKeys.size > 1)
-                ) {
+                if (parentFolderId == NO_PARENT_FOLDER_ID && previewKeys.size > 1) {
                     withContext(Dispatchers.IO) { token = store.create(previewKeys) }
                 }
                 if (navController.currentBackStackEntry != source) return@launch

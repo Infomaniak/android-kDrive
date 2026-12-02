@@ -44,6 +44,11 @@ import com.infomaniak.drive.data.api.UploadTask.Companion.LIMIT_EXCEEDED_ERROR_C
 import com.infomaniak.drive.data.cache.FileController
 import com.infomaniak.drive.data.models.File
 import com.infomaniak.drive.data.models.UserDrive
+import com.infomaniak.drive.data.models.file.SpecialFolder.Favorites
+import com.infomaniak.drive.data.models.file.SpecialFolder.Gallery
+import com.infomaniak.drive.data.models.file.SpecialFolder.MyShares
+import com.infomaniak.drive.data.models.file.SpecialFolder.RecentChanges
+import com.infomaniak.drive.data.models.file.SpecialFolder.Search
 import com.infomaniak.drive.databinding.FragmentPreviewSliderBinding
 import com.infomaniak.drive.ui.BasePreviewSliderFragment
 import com.infomaniak.drive.ui.MainViewModel.FileResult
@@ -55,6 +60,7 @@ import com.infomaniak.drive.ui.menu.SharedWithMeFragmentArgs
 import com.infomaniak.drive.utils.AccountUtils
 import com.infomaniak.drive.utils.IOFile
 import com.infomaniak.drive.utils.Utils.NO_PARENT_FOLDER_ID
+import com.infomaniak.drive.utils.Utils.OFFLINE_PREVIEW_SOURCE_ID
 import com.infomaniak.drive.utils.navigateToParentFolder
 import com.infomaniak.drive.utils.observeCopyToDriveResult
 import com.infomaniak.drive.utils.openWith
@@ -63,6 +69,7 @@ import com.infomaniak.drive.utils.setupBottomSheetFileBehavior
 import com.infomaniak.drive.utils.shareText
 import com.infomaniak.drive.views.FileInfoActionsView
 import com.infomaniak.drive.views.FileInfoActionsView.OnItemClickListener.Companion.downloadFile
+import io.realm.Realm
 import io.sentry.Sentry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -109,19 +116,25 @@ class PreviewSliderFragment : BasePreviewSliderFragment(), FileInfoActionsView.O
         )
         previewSliderViewModel.userDrive = userDrive
         val parentFolderId = previewSliderViewModel.parentFolderId
-        val removedIds = previewSliderViewModel.removedFileIds.toSet()
+        val removedKeys = previewSliderViewModel.removedFileKeys
         val selectedKey = previewSliderViewModel.currentFileId to
                 (previewSliderViewModel.currentDriveId ?: navigationArgs.driveId)
         val sortType = File.SortType.valueOf(navigationArgs.sortType)
         return withContext(Dispatchers.IO) {
-            val ids = if (parentFolderId != NO_PARENT_FOLDER_ID) {
-                previewSliderViewModel.addedFileIds.map { it to navigationArgs.driveId }
-            } else {
-                previewSliderViewModel.previewListToken?.let { PreviewListStore(requireContext()).read(it) }
-                    ?: previewSliderViewModel.fileKeys(navigationArgs.fileId, navigationArgs.driveId)
+            val sourceKeys = if (parentFolderId != NO_PARENT_FOLDER_ID) emptyList() else {
+                val token = previewSliderViewModel.previewListToken
+                if (token == null) {
+                    previewSliderViewModel.fileKeys(navigationArgs.fileId, navigationArgs.driveId)
+                } else {
+                    PreviewListStore(requireContext()).readOrMissing(token) ?: run {
+                        Sentry.captureMessage("Preview list is missing; restoring the selected file")
+                        listOf(selectedKey)
+                    }
+                }
             }
+            val keys = (sourceKeys + previewSliderViewModel.addedFileKeys).distinct().filterNot { it in removedKeys }
             val (folderFiles, requestedIds, cachedFiles) =
-                loadCachedPreviewFiles(parentFolderId, ids, removedIds, selectedKey, sortType)
+                loadCachedPreviewFiles(parentFolderId, keys, removedKeys, selectedKey, sortType)
             val missingIds = requestedIds.filterNot { it in cachedFiles }
             val remoteFiles = loadRemotePreviewFiles(missingIds)
             folderFiles + requestedIds.mapNotNull { cachedFiles[it] ?: remoteFiles[it] }
@@ -131,25 +144,21 @@ class PreviewSliderFragment : BasePreviewSliderFragment(), FileInfoActionsView.O
     private fun loadCachedPreviewFiles(
         parentFolderId: Int,
         ids: List<Pair<Int, Int>>,
-        removedIds: Set<Int>,
+        removedKeys: Set<Pair<Int, Int>>,
         selectedKey: Pair<Int, Int>,
         sortType: File.SortType,
     ): Triple<List<File>, List<Pair<Int, Int>>, Map<Pair<Int, Int>, File>> {
         return FileController.getRealmInstance(userDrive).use { realm ->
             val folderFiles = if (parentFolderId != NO_PARENT_FOLDER_ID) {
-                val folder = if (parentFolderId < 0) {
-                    FileController.getFileById(realm, parentFolderId)
-                } else {
-                    realm.where(File::class.java)
-                        .equalTo(File::uid.name, "${parentFolderId}_${navigationArgs.driveId}").findFirst()
-                }
-                FileController.getLocalSortedFolderFiles(folder, sortType)
-                    .filterNot { it.id in removedIds || (it.id to it.driveId) in ids }
+                val excludedKeys = removedKeys + ids
+                getSourceFolderFiles(realm, parentFolderId, sortType)
+                    .filterNot { (it.id to it.driveId) in excludedKeys }
+                    .distinctBy { it.id to it.driveId }
             } else {
                 emptyList()
             }
             val idsToLoad = if (
-                parentFolderId != NO_PARENT_FOLDER_ID && selectedKey.first !in removedIds && selectedKey !in ids &&
+                parentFolderId != NO_PARENT_FOLDER_ID && selectedKey !in removedKeys && selectedKey !in ids &&
                 folderFiles.none { (it.id to it.driveId) == selectedKey }
             ) ids + selectedKey else ids
             val cachedFiles = idsToLoad.mapNotNull { (id, driveId) ->
@@ -158,6 +167,29 @@ class PreviewSliderFragment : BasePreviewSliderFragment(), FileInfoActionsView.O
             }.associateBy { it.id to it.driveId }
             Triple(folderFiles, idsToLoad, cachedFiles)
         }
+    }
+
+    private fun getSourceFolderFiles(realm: Realm, parentFolderId: Int, sortType: File.SortType): List<File> {
+        if (parentFolderId == OFFLINE_PREVIEW_SOURCE_ID) {
+            return realm.copyFromRealm(FileController.getOfflineFiles(sortType, customRealm = realm), 1)
+        }
+        val folder = if (parentFolderId < 0) {
+            FileController.getFileById(realm, parentFolderId)
+        } else {
+            realm.where(File::class.java)
+                .equalTo(File::uid.name, "${parentFolderId}_${navigationArgs.driveId}").findFirst()
+        }
+        val order = when (parentFolderId) {
+            Search.id, Gallery.id, MyShares.id, RecentChanges.id -> null
+            else -> sortType
+        }
+        return FileController.getLocalSortedFolderFiles(
+            folder,
+            order,
+            withVisibilitySort = parentFolderId != Favorites.id,
+            isFavorite = parentFolderId == Favorites.id,
+            distinctByDrive = userDrive.sharedWithMe,
+        )
     }
 
     private suspend fun loadRemotePreviewFiles(missingIds: List<Pair<Int, Int>>): Map<Pair<Int, Int>, File> {
@@ -381,7 +413,8 @@ class PreviewSliderFragment : BasePreviewSliderFragment(), FileInfoActionsView.O
         mainViewModel.duplicateFile(currentFile, destinationFolder.id).observe(viewLifecycleOwner) { fileResult ->
             if (fileResult.isSuccess) {
                 (fileResult.data as? File)?.let { file ->
-                    if (currentFile.parentId == destinationFolder.id && addPreviewFile(file)) {
+                    if (currentFile.parentId == destinationFolder.id) {
+                        addPreviewFile(file)
                         previewSliderAdapter.addFile(file)
                     }
 
@@ -460,11 +493,7 @@ class PreviewSliderFragment : BasePreviewSliderFragment(), FileInfoActionsView.O
     }
 
     private fun removeFileInSlider(file: File) {
-        when (removeFileFromSlider(file)) {
-            true -> findNavController().popBackStack()
-            false -> toggleBottomSheet(shouldShow = true)
-            null -> Unit
-        }
+        if (removeFileFromSlider(file)) findNavController().popBackStack() else toggleBottomSheet(shouldShow = true)
     }
 
     override fun shareFile() = Unit

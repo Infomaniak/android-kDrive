@@ -23,6 +23,11 @@ import androidx.lifecycle.ViewModel
 import com.infomaniak.drive.data.models.UserDrive
 import com.infomaniak.drive.utils.Utils
 
+internal fun previewItemId(fileId: Int, driveId: Int): Long =
+    (driveId.toLong() shl 32) or (fileId.toLong() and 0xffffffffL)
+
+internal fun Long.toPreviewFileKey(): Pair<Int, Int> = toInt() to (this shr 32).toInt()
+
 internal fun previewPositionAfterRemoval(removedPosition: Int, selectedPosition: Int, remainingCount: Int): Int {
     require(remainingCount > 0)
     return selectedPosition.takeIf { it >= 0 } ?: removedPosition.coerceAtMost(remainingCount - 1)
@@ -73,13 +78,25 @@ class PreviewSliderViewModel(private val savedStateHandle: SavedStateHandle) : V
     val parentFolderId: Int
         get() = savedStateHandle["parentFolderId"] ?: Utils.NO_PARENT_FOLDER_ID
 
-    var addedFileIds: IntArray
-        get() = savedStateHandle["addedPreviewFileIds"] ?: intArrayOf()
-        set(value) { savedStateHandle["addedPreviewFileIds"] = value }
+    val addedFileKeys: List<Pair<Int, Int>>
+        get() = changes(ADDED_FILES).map(Long::toPreviewFileKey)
 
-    var removedFileIds: IntArray
-        get() = savedStateHandle["removedPreviewFileIds"] ?: intArrayOf()
-        set(value) { savedStateHandle["removedPreviewFileIds"] = value }
+    val removedFileKeys: Set<Pair<Int, Int>>
+        get() = changes(REMOVED_FILES).mapTo(mutableSetOf(), Long::toPreviewFileKey)
+
+    fun recordFileAdded(fileId: Int, driveId: Int) {
+        val key = previewItemId(fileId, driveId)
+        savedStateHandle[REMOVED_FILES] = changes(REMOVED_FILES).filterNot { it == key }.toLongArray()
+        savedStateHandle[ADDED_FILES] = changes(ADDED_FILES) + key
+    }
+
+    fun recordFileRemoved(fileId: Int, driveId: Int) {
+        val key = previewItemId(fileId, driveId)
+        savedStateHandle[ADDED_FILES] = changes(ADDED_FILES).filterNot { it == key }.toLongArray()
+        savedStateHandle[REMOVED_FILES] = changes(REMOVED_FILES) + key
+    }
+
+    private fun changes(key: String): LongArray = savedStateHandle[key] ?: longArrayOf()
 
     lateinit var userDrive: UserDrive
     var publicShareCanDownload = true
@@ -93,5 +110,7 @@ class PreviewSliderViewModel(private val savedStateHandle: SavedStateHandle) : V
     private companion object {
         const val CURRENT_FILE_ID = "currentPreviewFileId"
         const val CURRENT_DRIVE_ID = "currentPreviewDriveId"
+        const val ADDED_FILES = "addedPreviewFileKeys"
+        const val REMOVED_FILES = "removedPreviewFileKeys"
     }
 }

@@ -12,11 +12,13 @@ import java.io.BufferedOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
-class PreviewListStore(context: Context) {
-    private val directory = File(context.filesDir, "preview-lists")
+class PreviewListStore internal constructor(private val directory: File) {
+    constructor(context: Context) : this(File(context.filesDir, "preview-lists"))
 
     fun create(keys: List<Pair<Int, Int>>): String {
         val token = UUID.randomUUID().toString()
@@ -24,13 +26,20 @@ class PreviewListStore(context: Context) {
         return token
     }
 
-    fun read(token: String): List<Pair<Int, Int>> {
+    private fun read(token: String): List<Pair<Int, Int>> {
         return DataInputStream(BufferedInputStream(file(token).openRead())).use { input ->
             readKeys(input)
         }
     }
 
-    fun write(token: String, keys: List<Pair<Int, Int>>) {
+    fun readOrMissing(token: String): List<Pair<Int, Int>>? = try {
+        read(token)
+    } catch (exception: FileNotFoundException) {
+        if (listOf("", ".new", ".bak").any { File(directory, "$token$it").exists() }) throw exception
+        null
+    }
+
+    private fun write(token: String, keys: List<Pair<Int, Int>>) {
         if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
             throw IOException("Cannot create preview list directory")
         }
@@ -49,6 +58,18 @@ class PreviewListStore(context: Context) {
     }
 
     fun delete(token: String) = file(token).delete()
+
+    fun deleteExpired(now: Long = System.currentTimeMillis()) {
+        val cutoff = now - TimeUnit.DAYS.toMillis(30)
+        directory.listFiles().orEmpty()
+            .filter { it.isFile && (it.extension.isEmpty() || it.extension in listOf("new", "bak")) }
+            .groupBy { it.nameWithoutExtension }
+            .forEach { (token, files) ->
+                if (runCatching { UUID.fromString(token).toString() }.getOrNull() == token &&
+                    files.all { it.lastModified() in 1 until cutoff }
+                ) files.forEach(File::delete)
+            }
+    }
 
     private fun file(token: String): AtomicFile {
         require(UUID.fromString(token).toString() == token) { "Invalid preview list token" }

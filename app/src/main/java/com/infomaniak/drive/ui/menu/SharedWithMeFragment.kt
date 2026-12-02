@@ -146,6 +146,7 @@ class SharedWithMeFragment : FileSubTypeListFragment() {
                     fileList,
                     isSharedWithMe = true,
                     parentFolderId = if (folderId == ROOT_ID) SharedWithMe.id else folderId,
+                    sortType = fileListViewModel.sortType,
                 )
             }
         }

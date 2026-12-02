@@ -23,21 +23,20 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
-import androidx.navigation.navGraphViewModels
 import androidx.navigation.fragment.navArgs
+import androidx.navigation.navGraphViewModels
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.infomaniak.core.ui.view.utils.SnackbarUtils.showSnackbar
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.api.publicshare.PublicShareApiRepository
 import com.infomaniak.drive.data.models.File
 import com.infomaniak.drive.data.models.UserDrive
-import com.infomaniak.drive.data.models.File.SortType
 import com.infomaniak.drive.databinding.FragmentPreviewSliderBinding
 import com.infomaniak.drive.ui.BasePreviewSliderFragment
-import com.infomaniak.drive.ui.fileList.preview.PreviewSliderViewModel
 import com.infomaniak.drive.ui.fileList.preview.PreviewListStore
-import com.infomaniak.drive.utils.setupBottomSheetFileBehavior
+import com.infomaniak.drive.ui.fileList.preview.PreviewSliderViewModel
 import com.infomaniak.drive.utils.Utils.NO_PARENT_FOLDER_ID
+import com.infomaniak.drive.utils.setupBottomSheetFileBehavior
 import com.infomaniak.drive.views.ExternalFileInfoActionsView
 import io.sentry.Sentry
 import kotlinx.coroutines.CoroutineStart
@@ -97,8 +96,13 @@ class PublicSharePreviewSliderFragment : BasePreviewSliderFragment(), OnPublicSh
         val uuid = publicShareViewModel.publicShareUuid
         val semaphore = Semaphore(6)
         val ids = previewSliderViewModel.previewListToken?.let { token ->
-            withContext(Dispatchers.IO) { PreviewListStore(requireContext()).read(token).map { it.first } }
-        } ?: (previewSliderViewModel.fileIds ?: intArrayOf()).asList()
+            withContext(Dispatchers.IO) {
+                PreviewListStore(requireContext()).readOrMissing(token)?.map { it.first } ?: run {
+                    Sentry.captureMessage("Public preview list is missing; restoring the selected file")
+                    listOf(previewSliderViewModel.currentFileId)
+                }
+            }
+        } ?: previewSliderViewModel.fileIds?.asList().orEmpty().ifEmpty { listOf(previewSliderViewModel.currentFileId) }
         return coroutineScope {
             ids.map { id ->
                 async {

@@ -78,7 +78,9 @@ class FavoritesFragment : FileListFragment() {
                     file.openFavoriteFolder()
                 } else {
                     val fileList = getFiles()
-                    Utils.displayFile(findNavController(), file, fileList, parentFolderId = folderId)
+                    Utils.displayFile(
+                        findNavController(), file, fileList, parentFolderId = folderId, sortType = fileListViewModel.sortType,
+                    )
                 }
             }
         }
