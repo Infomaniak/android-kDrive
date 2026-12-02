@@ -72,13 +72,24 @@ class OnlyOfficePdfDownloadTest {
     @Test
     fun `non PDF responses are rejected before reaching the print destination`() {
         for (document in listOf(
-            response(200, type = "text/html", body = "%PDF-1.7".toByteArray()),
-            response(200, type = "application/pdf", body = "not a PDF".toByteArray()),
+            response(200, type = "text/html", body = "<html>not a PDF".toByteArray()),
+            response(200, type = "application/octet-stream", body = "not a PDF".toByteArray()),
         )) {
             val output = ByteArrayOutputStream()
             assertThrows<IOException> { copyOnlyOfficePdf(start, output, policy::isTrustedDownload) { document } }
             assertEquals(0, output.size())
         }
+    }
+
+    @Test
+    fun `PDF content is printed even when the server uses a generic MIME type or leading bytes`() {
+        val content = "prefix".toByteArray() + "%PDF-1.7\nexample".toByteArray()
+        val document = response(200, type = "application/octet-stream", body = content)
+        val output = ByteArrayOutputStream()
+
+        copyOnlyOfficePdf(start, output, policy::isTrustedDownload) { document }
+
+        assertArrayEquals(content, output.toByteArray())
     }
 
     private fun response(code: Int, location: String? = null, type: String? = null, body: ByteArray = byteArrayOf()) =

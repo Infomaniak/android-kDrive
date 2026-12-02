@@ -61,9 +61,23 @@ class OnlyOfficeNavigationTest {
     fun `public share previews stay open while share roots exit`() {
         for (base in listOf(kDrive, "$kSuite/kdrive", "$kSuite/all/kdrive")) {
             val share = "$base/app/share/123/share-id"
-            assertEquals(Navigation.LOAD, navigate("$share/preview/text/456?sharelink_token=test"))
-            assertEquals(Navigation.CLOSE, navigate(share))
-            assertEquals(Navigation.CLOSE, navigate("$share/preview/text"))
+            assertEquals(Navigation.LOAD, navigate("$share/preview/text/456?sharelink_token=test"), base)
+            assertEquals(Navigation.OPEN_APP, navigate(share, gesture = true))
+            assertEquals(Navigation.BLOCK, navigate(share))
+            assertEquals(Navigation.BLOCK, navigate("$share/preview/text", gesture = true))
+        }
+    }
+
+    @Test
+    fun `public share folder and file deeplinks are handed to the native app`() {
+        for (path in listOf(
+            "/app/share/123/share-id",
+            "/app/share/123/share-id/files/456",
+            "/all/kdrive/app/share/123/share-id",
+            "/all/kdrive/app/share/123/share-id/files/456",
+        )) {
+            val host = if (path.startsWith("/all")) kSuite else kDrive
+            assertEquals(Navigation.OPEN_APP, navigate("$host$path", gesture = true))
         }
     }
 

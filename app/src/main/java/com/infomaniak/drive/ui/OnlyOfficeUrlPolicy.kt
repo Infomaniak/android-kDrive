@@ -27,7 +27,7 @@ internal class OnlyOfficeUrlPolicy(kDriveUrl: String, autologUrl: String) {
     private val kSuite = URI("https://ksuite.infomaniak.com")
 
     enum class InitialLoad { AUTHENTICATED, PUBLIC_SHARE, BLOCK }
-    enum class Navigation { LOAD, CLOSE, OPEN_BROWSER, BLOCK }
+    enum class Navigation { LOAD, CLOSE, OPEN_APP, OPEN_BROWSER, BLOCK }
 
     fun initialLoad(url: String): InitialLoad {
         val uri = parseWebUrl(url) ?: return InitialLoad.BLOCK
@@ -57,8 +57,15 @@ internal class OnlyOfficeUrlPolicy(kDriveUrl: String, autologUrl: String) {
             else -> null
         }
         if (appPath != null) {
-            val isEditor = privateEditor.matches(appPath) || publicSharePreview.matches(appPath)
-            return if (isEditor || !isMainFrame) Navigation.LOAD else Navigation.CLOSE
+            if (publicSharePreview.matches(appPath)) return Navigation.LOAD
+            if (appPath.startsWith("/app/share/")) {
+                return if (publicShareRoot.matches(appPath) && isMainFrame && hasGesture && !isRedirect) {
+                    Navigation.OPEN_APP
+                } else {
+                    Navigation.BLOCK
+                }
+            }
+            return if (privateEditor.matches(appPath) || !isMainFrame) Navigation.LOAD else Navigation.CLOSE
         }
 
         return if (isMainFrame && hasGesture && !isRedirect) Navigation.OPEN_BROWSER else Navigation.BLOCK
@@ -83,6 +90,7 @@ internal class OnlyOfficeUrlPolicy(kDriveUrl: String, autologUrl: String) {
     private companion object {
         val privateEditor = Regex("/app/office/[0-9]+/[0-9]+/?")
         val publicSharePreview = Regex("/app/share/[0-9]+/[A-Za-z0-9_-]+/preview/text/[0-9]+/?")
+        val publicShareRoot = Regex("/app/share/[0-9]+/[a-z0-9-]+(?:/files/[0-9]+)?/?")
         val kSuiteKDrive = Regex("(?:/[A-Za-z0-9_-]+)*?/kdrive((?:/app(?:/(?:drive|office|share|collaborate)(?:/.*)?)?)?/?)")
         val encodedPathDelimiter = Regex("%(?:2e|2f|5c)", RegexOption.IGNORE_CASE)
     }

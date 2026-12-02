@@ -163,6 +163,13 @@ class OnlyOfficeActivity : AppCompatActivity() {
                     finish()
                     true
                 }
+                Navigation.OPEN_APP -> {
+                    startActivity(Intent(this@OnlyOfficeActivity, LaunchActivity::class.java).apply {
+                        action = Intent.ACTION_VIEW
+                        data = uri
+                    })
+                    true
+                }
                 Navigation.OPEN_BROWSER -> {
                     try {
                         startActivity(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER).setData(uri))

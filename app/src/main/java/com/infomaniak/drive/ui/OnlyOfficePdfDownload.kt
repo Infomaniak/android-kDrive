@@ -57,14 +57,22 @@ internal fun copyOnlyOfficePdf(
                     }
                 }
                 HttpsURLConnection.HTTP_OK -> {
-                    if (!isPdf(connection.contentType)) throw IOException("Unexpected OnlyOffice PDF content type")
                     connection.inputStream.buffered().use { input ->
-                        if (!pdfSignature.all { input.read() == it.toInt() }) throw IOException("Missing PDF signature")
-                        destination.write(pdfSignature)
+                        val header = ByteArray(PDF_HEADER_SEARCH_LIMIT)
+                        var headerSize = 0
+                        while (headerSize < header.size) {
+                            val read = input.read(header, headerSize, header.size - headerSize)
+                            if (read < 0) break
+                            headerSize += read
+                            if (header.copyOf(headerSize).containsPdfSignature()) break
+                        }
+                        if (!header.copyOf(headerSize).containsPdfSignature()) throw IOException("Missing PDF signature")
+                        destination.write(header, 0, headerSize)
                         input.copyTo(destination)
                     }
                     return
                 }
+
                 else -> throw IOException("OnlyOffice PDF request failed")
             }
         } finally {
@@ -72,3 +80,10 @@ internal fun copyOnlyOfficePdf(
         }
     }
 }
+
+private const val PDF_HEADER_SEARCH_LIMIT = 1024
+
+private fun ByteArray.containsPdfSignature(): Boolean =
+    (0..size - pdfSignature.size).any { start ->
+        pdfSignature.indices.all { offset -> this[start + offset] == pdfSignature[offset] }
+    }
