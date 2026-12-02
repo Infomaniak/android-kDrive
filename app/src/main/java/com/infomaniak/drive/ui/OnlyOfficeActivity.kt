@@ -19,6 +19,7 @@ package com.infomaniak.drive.ui
 
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.net.Uri
 import android.os.Build.VERSION.SDK_INT
 import android.os.Bundle
@@ -41,7 +42,6 @@ import androidx.activity.addCallback
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.net.toUri
 import androidx.core.view.isGone
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebSettingsCompat
@@ -50,30 +50,34 @@ import androidx.webkit.WebSettingsCompat.FORCE_DARK_ON
 import androidx.webkit.WebViewClientCompat
 import androidx.webkit.WebViewFeature
 import com.infomaniak.core.common.extensions.isNightModeEnabled
-import com.infomaniak.core.legacy.utils.UtilsUi.openUrl
-import com.infomaniak.core.legacy.utils.showToast
+import com.infomaniak.core.legacy.R as RCore
+import com.infomaniak.core.network.AUTOLOG_URL
 import com.infomaniak.core.sentry.SentryLog
 import com.infomaniak.core.twofactorauth.front.TwoFactorAuthApprovalAutoManagedBottomSheet
 import com.infomaniak.core.twofactorauth.front.addComposeOverlay
+import com.infomaniak.core.ui.showToast
 import com.infomaniak.drive.KDRIVE_WEBAPP
 import com.infomaniak.drive.R
 import com.infomaniak.drive.databinding.ActivityOnlyOfficeBinding
 import com.infomaniak.drive.twoFactorAuthManager
+import com.infomaniak.drive.ui.OnlyOfficeUrlPolicy.InitialLoad
+import com.infomaniak.drive.ui.OnlyOfficeUrlPolicy.Navigation
 import com.infomaniak.drive.utils.AccountUtils
 import io.sentry.Sentry
 import io.sentry.SentryLevel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.io.BufferedInputStream
 import java.io.FileOutputStream
-import java.net.URL
+import java.io.IOException
+import java.net.URI
+import java.net.URISyntaxException
 
 class OnlyOfficeActivity : AppCompatActivity() {
 
     private val binding by lazy { ActivityOnlyOfficeBinding.inflate(layoutInflater) }
     private var filePathCallback: ValueCallback<Array<out Uri?>?>? = null
-    private val kDriveHost = KDRIVE_WEBAPP.toUri().host
+    private val urlPolicy = OnlyOfficeUrlPolicy(KDRIVE_WEBAPP, AUTOLOG_URL)
     private val pickMedia = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
         filePathCallback?.onReceiveValue(uris.toTypedArray())
         filePathCallback = null
@@ -85,6 +89,11 @@ class OnlyOfficeActivity : AppCompatActivity() {
         addComposeOverlay {
             TwoFactorAuthApprovalAutoManagedBottomSheet(twoFactorAuthManager, isInDarkTheme = isNightModeEnabled())
         }
+
+        // The web app has no meaningful WebView history: its first entry is the autolog URL, which only
+        // exists to authenticate the user before redirecting to the editor. Going back there (from either
+        // the system back or the web app's back button) must close the editor instead.
+        onBackPressedDispatcher.addCallback { finish() }
 
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
 
@@ -100,7 +109,24 @@ class OnlyOfficeActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun initWebview(url: String, fileName: String) {
         lifecycleScope.launch {
-            val headers = retrieveAuthorizationHeader()
+            val headers = when (urlPolicy.initialLoad(url)) {
+                InitialLoad.AUTHENTICATED -> {
+                    val token = AccountUtils.requestCurrentUser()?.apiToken?.accessToken
+                    if (token.isNullOrBlank()) {
+                        showToast(R.string.anErrorHasOccurred)
+                        finish()
+                        return@launch
+                    }
+                    mapOf("Authorization" to "Bearer $token")
+                }
+                InitialLoad.PUBLIC_SHARE -> emptyMap()
+                InitialLoad.BLOCK -> {
+                    SentryLog.w(TAG, "Blocked unexpected OnlyOffice launch URL")
+                    showToast(R.string.anErrorHasOccurred)
+                    finish()
+                    return@launch
+                }
+            }
 
             with(binding.webView) {
                 settings.javaScriptEnabled = true
@@ -108,8 +134,19 @@ class OnlyOfficeActivity : AppCompatActivity() {
                 webViewClient = buildWebViewClient()
                 webChromeClient = OnlyOfficeWebChromeClient()
 
-                setDownloadListener { url, _, _, _, _ ->
-                    if (url.endsWith(".pdf")) sendToPrintPDF(url, fileName) else openUrl(url)
+                setDownloadListener { downloadUrl, _, _, mimeType, _ ->
+                    val uri = try {
+                        URI(downloadUrl)
+                    } catch (_: URISyntaxException) {
+                        null
+                    }
+                    if (uri != null && urlPolicy.isTrustedDownload(uri) &&
+                        (isPdf(mimeType) || uri.path.endsWith(".pdf", ignoreCase = true))
+                    ) {
+                        sendToPrintPDF(uri, fileName)
+                    } else {
+                        SentryLog.w(TAG, "Blocked unsupported OnlyOffice download")
+                    }
                 }
 
                 loadUrl(url, headers)
@@ -120,16 +157,30 @@ class OnlyOfficeActivity : AppCompatActivity() {
     private fun buildWebViewClient(): WebViewClient = object : WebViewClientCompat() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val uri = request.url
-            if (uri.scheme == "https" && uri.host == kDriveHost) return false
-            openUrl(uri.toString())
-            return true
+            return when (urlPolicy.navigation(uri.toString(), request.isForMainFrame, request.hasGesture(), request.isRedirect)) {
+                Navigation.LOAD -> false
+                Navigation.CLOSE -> {
+                    finish()
+                    true
+                }
+                Navigation.OPEN_APP -> {
+                    startActivity(Intent(this@OnlyOfficeActivity, LaunchActivity::class.java).apply {
+                        action = Intent.ACTION_VIEW
+                        data = uri
+                    })
+                    true
+                }
+                Navigation.OPEN_BROWSER -> {
+                    try {
+                        startActivity(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER).setData(uri))
+                    } catch (_: ActivityNotFoundException) {
+                        showToast(RCore.string.browserNotFound)
+                    }
+                    true
+                }
+                Navigation.BLOCK -> true
+            }
         }
-    }
-
-    private suspend fun retrieveAuthorizationHeader(): Map<String, String> {
-        return AccountUtils.requestCurrentUser()
-            ?.run { mapOf("Authorization" to "Bearer ${apiToken.accessToken}") }
-            ?: emptyMap()
     }
 
     override fun onDestroy() {
@@ -171,7 +222,7 @@ class OnlyOfficeActivity : AppCompatActivity() {
      * OnlyOfficeActivity will be "finish" and there is nothing we can do about it
      * https://stackoverflow.com/questions/60508970/malformed-pdf-print-doesnt-catch-runtimeexception
      */
-    private fun sendToPrintPDF(url: String, filename: String) {
+    private fun sendToPrintPDF(uri: URI, filename: String) {
         val printDocumentAdapter: PrintDocumentAdapter = object : PrintDocumentAdapter() {
 
             override fun onWrite(
@@ -182,13 +233,12 @@ class OnlyOfficeActivity : AppCompatActivity() {
             ) {
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
-                        BufferedInputStream(URL(url).openStream()).use { input ->
-                            FileOutputStream(destination.fileDescriptor).use { output ->
-                                input.copyTo(output)
-                            }
+                        FileOutputStream(destination.fileDescriptor).use { output ->
+                            copyOnlyOfficePdf(uri, output, urlPolicy::isTrustedDownload)
                         }
                         resultCallback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
-                    } catch (e: Exception) {
+                    } catch (_: IOException) {
+                        SentryLog.w(TAG, "OnlyOffice print download failed validation or could not be read")
                         resultCallback.onWriteFailed(getString(R.string.anErrorHasOccurred))
                     }
                 }
@@ -221,10 +271,6 @@ class OnlyOfficeActivity : AppCompatActivity() {
                 showToast(R.string.errorNoSupportingAppFound)
                 Sentry.captureException(activityNotFoundException) { scope -> scope.level = SentryLevel.WARNING }
             }
-        }
-
-        onBackPressedDispatcher.addCallback {
-            with(binding.webView) { if (canGoBack()) goBack() else finish() }
         }
     }
 
