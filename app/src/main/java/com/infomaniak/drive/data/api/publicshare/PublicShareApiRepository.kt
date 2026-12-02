@@ -155,7 +155,7 @@ object PublicShareApiRepository {
         okHttpClient: OkHttpClient = DefaultHttpClientProvider.okHttpClient,
     ): T {
         val authentifiedUrl = authToken?.let { token -> url.appendQueryParams(mapOf("sharelink_token" to token)) } ?: url
-        return ApiController.callApi(authentifiedUrl, method, body, okHttpClient, useKotlinxSerialization = true)
+        return ApiController.callApi(authentifiedUrl, method, body, okHttpClient)
     }
 
     private suspend inline fun <reified T> callApiWithCursor(
@@ -168,7 +168,6 @@ object PublicShareApiRepository {
             method = method,
             body = body,
             okHttpClient = DefaultHttpClientProvider.okHttpClient,
-            useKotlinxSerialization = true,
             buildErrorResult = { apiError, translatedErrorRes ->
                 CursorApiResponse<Any>(
                     result = ApiResponseStatus.ERROR,
