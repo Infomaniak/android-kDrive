@@ -170,10 +170,10 @@ class GalleryAdapter(
         return addItemList
     }
 
-    fun addDuplicatedImages() {
+    fun addDuplicatedImages(files: List<File>) {
         var newestSectionTitle = itemList.firstOrNull()
         var index = 1
-        for (file in duplicatedList) {
+        for (file in files) {
             galleryList.add(0, file)
 
             val sectionTitle = file.getSectionTitle()
@@ -190,7 +190,6 @@ class GalleryAdapter(
             itemList.add(index++, file)
         }
 
-        duplicatedList.clear()
     }
 
     fun updatePeriod(newPeriod: GalleryPeriod) {

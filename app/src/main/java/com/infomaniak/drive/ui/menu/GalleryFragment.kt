@@ -38,10 +38,13 @@ import com.google.android.material.appbar.CollapsingToolbarLayout
 import com.infomaniak.core.legacy.utils.Utils.createRefreshTimer
 import com.infomaniak.core.legacy.utils.setPagination
 import com.infomaniak.core.ui.view.extension.setMargins
+import com.infomaniak.core.ui.view.utils.SnackbarUtils.showSnackbar
 import com.infomaniak.drive.MatomoDrive.MatomoCategory
 import com.infomaniak.drive.R
+import com.infomaniak.drive.data.cache.FileController
 import com.infomaniak.drive.data.models.BulkOperationType
 import com.infomaniak.drive.data.models.File
+import com.infomaniak.drive.data.models.UserDrive
 import com.infomaniak.drive.data.models.file.SpecialFolder.Gallery
 import com.infomaniak.drive.data.services.BaseDownloadWorker
 import com.infomaniak.drive.databinding.FragmentGalleryBinding
@@ -54,8 +57,11 @@ import com.infomaniak.drive.utils.Utils
 import com.infomaniak.drive.utils.getAdjustedColumnNumber
 import com.infomaniak.drive.utils.observeAndDisplayNetworkAvailability
 import com.infomaniak.drive.views.NoItemsLayoutView
+import io.realm.exceptions.RealmException
+import io.sentry.Sentry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class GalleryFragment : MultiSelectFragment(
     matomoCategory = MatomoCategory.PicturesFileAction,
@@ -349,15 +355,26 @@ class GalleryFragment : MultiSelectFragment(
     override fun onAllIndividualActionsFinished(type: BulkOperationType) {
 
         if (type == BulkOperationType.COPY) {
-            val oldTotal = galleryAdapter.itemList.size
-            val oldFirstItem = galleryAdapter.itemList.firstOrNull()
+            val copies = galleryAdapter.duplicatedList.toList()
+            galleryAdapter.duplicatedList.clear()
+            if (copies.isEmpty()) return
 
-            galleryAdapter.addDuplicatedImages()
-            val newTotal = galleryAdapter.itemList.count()
-            val newFirstItem = galleryAdapter.itemList.firstOrNull()
+            val userDrive = UserDrive()
+            viewLifecycleOwner.lifecycleScope.launch {
+                try {
+                    withContext(Dispatchers.IO) { FileController.prependGalleryCopies(copies, userDrive) }
+                } catch (exception: RealmException) {
+                    Sentry.captureException(exception)
+                    showSnackbar(R.string.anErrorHasOccurred)
+                    return@launch
+                }
 
-            val positionStart = if (oldFirstItem != newFirstItem) 0 else 1
-            galleryAdapter.notifyItemRangeInserted(positionStart, newTotal - oldTotal)
+                val oldTotal = galleryAdapter.itemList.size
+                val oldFirstItem = galleryAdapter.itemList.firstOrNull()
+                galleryAdapter.addDuplicatedImages(copies)
+                val positionStart = if (oldFirstItem != galleryAdapter.itemList.firstOrNull()) 0 else 1
+                galleryAdapter.notifyItemRangeInserted(positionStart, galleryAdapter.itemList.size - oldTotal)
+            }
         }
     }
 

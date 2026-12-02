@@ -33,6 +33,7 @@ import com.infomaniak.drive.data.models.SearchDateFilter
 import com.infomaniak.drive.data.models.UserDrive
 import com.infomaniak.drive.data.models.drive.Category
 import com.infomaniak.drive.ui.fileList.SearchFragment.VisibilityMode
+import com.infomaniak.drive.utils.AccountUtils
 import io.realm.OrderedRealmCollection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -45,6 +46,7 @@ class SearchViewModel : ViewModel() {
 
     private var searchFilesJob: Job = Job()
     private val searchLock = Any()
+    private val searchedDrives = mutableSetOf<UserDrive>()
 
     val visibilityMode = MutableLiveData(VisibilityMode.RECENT_SEARCHES)
 
@@ -73,13 +75,14 @@ class SearchViewModel : ViewModel() {
     }
 
     private fun searchFiles(query: String, order: SortType): LiveData<FileListFragment.FolderFilesResult> {
+        val userDrive = UserDrive()
         val (requestJob, requestCursor) = synchronized(searchLock) {
+            searchedDrives.add(userDrive)
             searchFilesJob.cancel()
             searchFilesJob = Job()
             searchFilesJob to currentCursor
         }
         return liveData(Dispatchers.IO + requestJob) {
-            val userDrive = UserDrive()
             val apiResponse = ApiRepository.searchFiles(
                 driveId = userDrive.driveId,
                 query = query,
@@ -88,6 +91,7 @@ class SearchViewModel : ViewModel() {
                 date = formatDate(),
                 type = typeFilter?.value,
                 categories = formatCategories(),
+                okHttpClient = AccountUtils.getHttpClient(userDrive.userId),
             )
 
             coroutineContext.ensureActive()
@@ -111,9 +115,11 @@ class SearchViewModel : ViewModel() {
                     )
                 )
             } else {
+                val files = FileController.searchFiles(query, order, userDrive)
+                FileController.cacheSearchFiles(files, userDrive, isFirstPage = true, fromRealm = true) { requestJob.isActive }
                 emit(
                     FileListFragment.FolderFilesResult(
-                        files = FileController.searchFiles(query, order),
+                        files = files,
                         isComplete = true,
                         isFirstPage = true,
                         errorRes = null,
@@ -144,7 +150,7 @@ class SearchViewModel : ViewModel() {
 
     override fun onCleared() {
         cancelDownloadFiles()
-        FileController.clearSearchFiles()
+        searchedDrives.forEach(FileController::clearSearchFiles)
         super.onCleared()
     }
 }

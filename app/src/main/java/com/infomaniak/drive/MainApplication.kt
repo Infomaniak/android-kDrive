@@ -59,6 +59,7 @@ import com.infomaniak.drive.data.models.coil.ImageLoaderType
 import com.infomaniak.drive.data.services.DeviceInfoUpdateWorker
 import com.infomaniak.drive.data.services.MqttClientWrapper
 import com.infomaniak.drive.ui.LaunchActivity
+import com.infomaniak.drive.ui.fileList.preview.PreviewListStore
 import com.infomaniak.drive.utils.AccountUtils
 import com.infomaniak.drive.utils.MyKSuiteDataUtils
 import com.infomaniak.drive.utils.NotificationUtils.buildGeneralNotification
@@ -105,6 +106,9 @@ open class MainApplication : Application(), SingletonImageLoader.Factory, Defaul
 
         applicationScope.launch {
             DeviceInfoUpdateManager.scheduleWorkerOnDeviceInfoUpdate<DeviceInfoUpdateWorker>()
+        }
+        applicationScope.launch(Dispatchers.IO) {
+            PreviewListStore(this@MainApplication).deleteExpired()
         }
 
         if (BuildConfig.DEBUG) {
