@@ -22,6 +22,7 @@ import androidx.annotation.StringRes
 import androidx.core.content.FileProvider
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import com.infomaniak.drive.MatomoDrive.MatomoCategory
 import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.drive.MatomoDrive.MatomoName
 import com.infomaniak.drive.MatomoDrive.trackPublicShareActionEvent
@@ -49,6 +50,7 @@ interface OnPublicShareItemClickListener : FileInfoActionsView.OnItemClickListen
     val downloadPermissions: DrivePermissions
     val publicShareViewModel: PublicShareViewModel
     val previewPDFHandler: PreviewPDFHandler?
+    override val matomoCategory get() = MatomoCategory.PublicShareAction
 
     fun initCurrentFile()
     fun onDownloadSuccess()
