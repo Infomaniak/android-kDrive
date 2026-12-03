@@ -38,6 +38,7 @@ import com.infomaniak.core.legacy.utils.whenResultIsOk
 import com.infomaniak.core.network.utils.ApiErrorCode.Companion.translateError
 import com.infomaniak.core.ui.showToast
 import com.infomaniak.core.ui.view.edgetoedge.EdgeToEdgeBottomSheetDialog
+import com.infomaniak.drive.MatomoDrive.MatomoCategory
 import com.infomaniak.drive.MatomoDrive.MatomoName
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.api.UploadTask.Companion.LIMIT_EXCEEDED_ERROR_CODE
@@ -81,6 +82,9 @@ class FileInfoActionsBottomSheetDialog : EdgeToEdgeBottomSheetDialog(), FileInfo
     private val navigationArgs: FileInfoActionsBottomSheetDialogArgs by navArgs()
 
     override val ownerFragment = this
+    override val matomoCategory by lazy {
+        MatomoCategory.entries.firstOrNull { it.value == navigationArgs.matomoCategory } ?: MatomoCategory.FileListFileAction
+    }
     override val currentContext by lazy { requireContext() }
     override lateinit var currentFile: File
 

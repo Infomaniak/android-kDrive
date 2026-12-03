@@ -50,6 +50,7 @@ import com.infomaniak.core.network.ApiEnvironment
 import com.infomaniak.core.network.TERMINATE_ACCOUNT_URL
 import com.infomaniak.core.webview.ui.WebViewActivity
 import com.infomaniak.drive.BuildConfig
+import com.infomaniak.drive.MatomoDrive
 import com.infomaniak.drive.MatomoDrive.MatomoName
 import com.infomaniak.drive.MatomoDrive.trackMyKSuiteEvent
 import com.infomaniak.drive.MatomoDrive.trackSettingsEvent
@@ -195,7 +196,7 @@ class SettingsFragment : Fragment() {
                 UiSettings(requireContext()).nightMode = defaultNightMode
                 AppCompatDelegate.setDefaultNightMode(defaultNightMode)
                 setThemeSettingsValue()
-                trackSettingsEvent("theme${binding.themeSettings.endText}")
+                trackSettingsEvent(MatomoDrive.themeEventName(defaultNightMode))
             }
             .setNegativeButton(R.string.buttonCancel) { _, _ -> }
             .setCancelable(false).show()

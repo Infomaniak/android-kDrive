@@ -17,12 +17,13 @@
  */
 package com.infomaniak.drive
 
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.fragment.app.Fragment
 import com.infomaniak.core.ksuite.ui.utils.MatomoKSuite
-import com.infomaniak.core.legacy.utils.capitalizeFirstChar
 import com.infomaniak.core.matomo.Matomo
 import com.infomaniak.core.matomo.Matomo.TrackerAction
 import com.infomaniak.drive.data.models.BulkOperationType
+import com.infomaniak.drive.data.models.File.SortType
 import org.matomo.sdk.Tracker
 
 object MatomoDrive : Matomo {
@@ -35,7 +36,7 @@ object MatomoDrive : Matomo {
         Categories("categories"),
         ColorFolder("colorFolder"),
         Comment("comment"),
-        DeepLink("deepLink"),
+        DeepLink("deeplink"),
         DisplayStyle("displayStyle"),
         Drive("drive"),
         Dropbox("dropbox"),
@@ -43,7 +44,7 @@ object MatomoDrive : Matomo {
         FileAction("fileAction"),
         FileList("fileList"),
         FileListFileAction("fileListFileAction"),
-        InAppReview("inAppReview"),
+        InAppReview("appReview"),
         InAppUpdate("inAppUpdate"),
         MediaPlayer("mediaPlayer"),
         MySharesFileAction("mySharesFileAction"),
@@ -70,7 +71,6 @@ object MatomoDrive : Matomo {
         Add("add"),
         Assign("assign"),
         Bulk("bulk"),
-        BulkDownload("bulkDownload"),
         BulkSaveToKDrive("bulkSaveToKDrive"),
         BulkSingle("bulkSingle"),
         CancelExternalImport("cancelExternalImport"),
@@ -108,7 +108,7 @@ object MatomoDrive : Matomo {
         FilterCategory("filterCategory"),
         FilterDate("filterDate"),
         FilterFileType("filterFileType"),
-        ImportVideo("importVideo"),
+        ImportVideos("importVideos"),
         InstallUpdate("installUpdate"),
         Internal("internal"),
         InviteUser("inviteUser"),
@@ -125,7 +125,7 @@ object MatomoDrive : Matomo {
         OpenWith("openWith"),
         Pause("pause"),
         Play("play"),
-        PresentAlert("presentAlert"),
+        PresentAlert("alertPresented"),
         PrintPdf("printPdf"),
         ProtectWithPassword("protectWithPassword"),
         PublicShare("publicShare"),
@@ -190,8 +190,8 @@ object MatomoDrive : Matomo {
         trackEvent(MatomoCategory.Categories, name, action, value)
     }
 
-    fun trackFileActionEvent(name: MatomoName, value: Boolean? = null) {
-        trackEvent(MatomoCategory.FileAction, name, value = value?.toFloat())
+    fun trackFileActionEvent(name: MatomoName, value: Boolean? = null, category: MatomoCategory = MatomoCategory.FileAction) {
+        trackEvent(category, name, value = value?.toFloat())
     }
 
     fun trackPublicShareActionEvent(name: MatomoName, action: TrackerAction = TrackerAction.CLICK, value: Float? = null) {
@@ -263,13 +263,33 @@ object MatomoDrive : Matomo {
     }
 
     fun trackBulkActionEvent(category: MatomoCategory, action: BulkOperationType, fileCount: Int) {
+        trackBulkActionEvent(category, action.toMatomoString(), fileCount)
+    }
 
-        fun BulkOperationType.toMatomoString(): String = name.lowercase().capitalizeFirstChar()
+    // Action suffixes are shared with iOS. A null fileCount means the count is unknown (everything selected).
+    fun trackBulkActionEvent(category: MatomoCategory, actionName: String, fileCount: Int?) {
+        trackEvent(category.value, bulkEventName(actionName, fileCount), value = fileCount?.toFloat())
+    }
 
+    internal fun bulkEventName(actionName: String, fileCount: Int?): String {
         val matomoName = if (fileCount == 1) MatomoName.BulkSingle else MatomoName.Bulk
-        val name = matomoName.value + action.toMatomoString()
+        return matomoName.value + actionName
+    }
 
-        trackEvent(category.value, name, value = fileCount.toFloat())
+    internal fun BulkOperationType.toMatomoString(): String = when (this) {
+        BulkOperationType.TRASH -> "Trash"
+        BulkOperationType.MOVE -> "Move"
+        BulkOperationType.COPY -> "Copy"
+        BulkOperationType.COPY_TO_DRIVE -> "CopyToDrive"
+        BulkOperationType.COLOR_FOLDER -> "ColorFolder"
+        BulkOperationType.MANAGE_CATEGORIES -> "ManageCategories"
+        BulkOperationType.ADD_OFFLINE -> "SetOffline"
+        BulkOperationType.REMOVE_OFFLINE -> "RemoveOffline"
+        BulkOperationType.ADD_FAVORITES -> "AddFavorite"
+        BulkOperationType.REMOVE_FAVORITES -> "RemoveFavorite"
+        BulkOperationType.RESTORE_IN -> "RestoreIn"
+        BulkOperationType.RESTORE_TO_ORIGIN -> "RestoreToOrigin"
+        BulkOperationType.DELETE_PERMANENTLY -> "DeletePermanently"
     }
 
     fun trackMediaPlayerEvent(name: MatomoName, value: Float? = null) {
@@ -288,6 +308,29 @@ object MatomoDrive : Matomo {
         trackEvent(MatomoCategory.PhotoSync, name, value = value?.toFloat())
     }
     //endregion
+
+    fun SortType.toMatomoName(): String = when (this) {
+        SortType.NAME_AZ -> "sortNameAsc"
+        SortType.NAME_ZA -> "sortNameDesc"
+        SortType.OLDER -> "sortOlder"
+        SortType.RECENT -> "sortRecent"
+        SortType.SMALLER -> "sortSmaller"
+        SortType.BIGGER -> "sortBigger"
+        SortType.LEAST_RELEVANT -> "sortLeastRelevant"
+        SortType.MOST_RELEVANT -> "sortMostRelevant"
+        // No shared name for these Android-only criteria, keep the legacy name
+        SortType.OLDER_TRASHED,
+        SortType.RECENT_TRASHED,
+        SortType.OLDEST_ADDED,
+        SortType.MOST_RECENT_ADDED -> name
+    }
+
+    // Locale-independent, same names as iOS (theme + capitalized Theme raw value)
+    internal fun themeEventName(nightMode: Int): String = when (nightMode) {
+        AppCompatDelegate.MODE_NIGHT_NO -> "themeLight"
+        AppCompatDelegate.MODE_NIGHT_YES -> "themeDark"
+        else -> "themeSystem"
+    }
 
     //region Track screens
     fun Fragment.trackScreen() {

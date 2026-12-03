@@ -433,7 +433,7 @@ class SyncSettingsActivity : BaseActivity() {
 
         trackPhotoSyncEvent(MatomoName.DeleteAfterImport, syncSettings.deleteAfterSync)
         trackPhotoSyncEvent(MatomoName.CreateDatedFolders, syncSettings.createDatedSubFolders)
-        trackPhotoSyncEvent(MatomoName.ImportVideo, syncSettings.syncVideo)
+        trackPhotoSyncEvent(MatomoName.ImportVideos, syncSettings.syncVideo)
         trackPhotoSyncEvent(dateName)
     }
 

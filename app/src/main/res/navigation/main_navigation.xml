@@ -194,6 +194,10 @@
         <argument
             android:name="hideActions"
             app:argType="boolean" />
+        <argument
+            android:name="matomoCategory"
+            android:defaultValue="fileListFileAction"
+            app:argType="string" />
         <action
             android:id="@+id/action_fileInfoActionsBottomSheetDialog_to_fileShareDetailsFragment"
             app:destination="@id/fileShareDetailsFragment" />
