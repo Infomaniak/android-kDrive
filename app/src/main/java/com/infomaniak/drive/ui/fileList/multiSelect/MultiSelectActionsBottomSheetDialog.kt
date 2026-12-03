@@ -33,8 +33,7 @@ import com.infomaniak.core.network.networking.ManualAuthorizationRequired
 import com.infomaniak.core.network.utils.ApiErrorCode.Companion.translateError
 import com.infomaniak.core.ui.view.edgetoedge.EdgeToEdgeBottomSheetDialog
 import com.infomaniak.drive.MatomoDrive.MatomoCategory
-import com.infomaniak.drive.MatomoDrive.MatomoName
-import com.infomaniak.drive.MatomoDrive.trackEvent
+import com.infomaniak.drive.MatomoDrive.trackBulkActionEvent
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.api.ApiRepository
 import com.infomaniak.drive.data.api.ApiRoutes
@@ -212,7 +211,8 @@ open class MultiSelectActionsBottomSheetDialog(
     }
 
     private fun download() {
-        trackEvent(matomoCategory, MatomoName.BulkDownload)
+        val selectedCount = navigationArgs.fileIds.size.takeUnless { navigationArgs.isAllSelected }
+        trackBulkActionEvent(matomoCategory, "Download", selectedCount)
         if (navigationArgs.areAllFromTheSameFolder) downloadArchive() else downloadFiles()
     }
 
