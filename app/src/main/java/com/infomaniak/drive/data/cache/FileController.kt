@@ -42,6 +42,7 @@ import com.infomaniak.drive.data.models.file.SpecialFolder.Favorites
 import com.infomaniak.drive.data.models.file.SpecialFolder.Gallery
 import com.infomaniak.drive.data.models.file.SpecialFolder.MyShares
 import com.infomaniak.drive.data.models.file.SpecialFolder.RecentChanges
+import com.infomaniak.drive.data.models.file.SpecialFolder.Search
 import com.infomaniak.drive.data.models.file.SpecialFolder.SharedWithMe
 import com.infomaniak.drive.data.services.MqttClientWrapper
 import com.infomaniak.drive.utils.AccountUtils
@@ -58,6 +59,7 @@ import io.realm.kotlin.oneOf
 import io.realm.kotlin.toFlow
 import io.sentry.Sentry
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.invoke
@@ -120,6 +122,13 @@ object FileController {
             }
         }
         return realm?.let(block) ?: getRealmInstance(userDrive).use(block)
+    }
+
+    fun getParentFileByUid(fileId: Int, userDrive: UserDrive): File? {
+        return getRealmInstance(userDrive).use { realm ->
+            realm.where(File::class.java).equalTo(File::uid.name, "${fileId}_${userDrive.driveId}").findFirst()
+                ?.localParent?.firstOrNull { it.id > 0 }?.let { realm.copyFromRealm(it, 0) }
+        }
     }
 
     fun getIdOfChildrenFileWithName(folderId: Int, name: String): List<Int> {
@@ -353,11 +362,22 @@ object FileController {
         if (filesToDelete.isEmpty()) return
 
         val file = filesToDelete.removeAt(0)
-        val children = getFileByUidOrId(file.id, userDrive)?.children ?: emptyList()
+        val fileUserDrive = userDrive?.copy(driveId = file.driveId)
+        val children = getFileByUidOrId(file.id, fileUserDrive)?.children ?: emptyList()
 
         filesToDelete.addAll(children)
-        file.deleteCaches(context)
-        updateFile(file.id, realm, userDrive) { localFile -> localFile.deleteFromRealm() }
+        file.deleteCaches(context, fileUserDrive ?: UserDrive())
+        if (fileUserDrive == null) {
+            updateFile(file.id, realm) { localFile -> localFile.deleteFromRealm() }
+        } else {
+            val remove: (Realm) -> Unit = { currentRealm ->
+                currentRealm.executeTransaction {
+                    currentRealm.where(File::class.java).equalTo(File::uid.name, "${file.id}_${file.driveId}")
+                        .findFirst()?.deleteFromRealm()
+                }
+            }
+            if (realm != null) remove(realm) else getRealmInstance(fileUserDrive).use(remove)
+        }
 
         deleteFileAndChildrenRec(filesToDelete, realm, userDrive, context)
     }
@@ -481,6 +501,49 @@ object FileController {
 
     fun saveFavoritesFiles(files: List<File>, replaceOldData: Boolean = false, realm: Realm? = null) {
         saveFiles(Favorites.file, files, replaceOldData, realm)
+    }
+
+    fun cacheSearchFiles(
+        files: List<File>,
+        userDrive: UserDrive,
+        isFirstPage: Boolean,
+        fromRealm: Boolean = false,
+        shouldWrite: () -> Boolean,
+    ) {
+        getRealmInstance(userDrive).use { realm ->
+            realm.executeTransaction {
+                if (!shouldWrite()) return@executeTransaction
+                val searchFolder = getFileById(realm, Search.id) ?: realm.copyToRealm(Search.file)
+                if (isFirstPage) searchFolder.children.clear()
+                val cachedIds = searchFolder.children.mapTo(mutableSetOf()) { it.uid }
+                files.filterNot(File::isFolder).forEach { file ->
+                    val uid = "${file.id}_${file.driveId}"
+                    val existing = realm.where(File::class.java).equalTo(File::uid.name, uid).findFirst()
+                    val cached = if (fromRealm) {
+                        existing ?: return@forEach
+                    } else {
+                        existing?.let {
+                            val snapshot = realm.copyFromRealm(it, 1)
+                            file.keepOldLocalFilesData(snapshot)
+                            file.users = snapshot.users
+                            file.version = snapshot.version
+                        }
+                        file.sortedName = file.sortedName.lowercase().removeAccents()
+                        realm.copyToRealmOrUpdate(file)
+                    }
+                    if (cachedIds.add(uid)) searchFolder.children.add(cached)
+                }
+                if (!shouldWrite()) throw CancellationException("Search was cancelled while caching")
+            }
+        }
+    }
+
+    fun clearSearchFiles(userDrive: UserDrive) {
+        getRealmInstance(userDrive).use { realm ->
+            realm.executeTransaction {
+                getFileById(realm, Search.id)?.children?.clear()
+            }
+        }
     }
 
     private fun saveMySharesFiles(userDrive: UserDrive, files: ArrayList<File>, replaceOldData: Boolean) {
@@ -640,7 +703,20 @@ object FileController {
                         transaction(apiResponseData, true)
                     }
                 }
-            } else if (isFirstPage) transaction(getFilesFromCache(MyShares.id, userDrive, sortType), true)
+            } else if (isFirstPage) {
+                val files = getRealmInstance(userDrive).use { realm ->
+                    var sortedFiles = arrayListOf<File>()
+                    realm.executeTransaction {
+                        val folder = getFileById(realm, MyShares.id) ?: return@executeTransaction
+                        val sorted = folder.children.where().getSortQueryByOrder(sortType).findAll().toList()
+                        folder.children.clear()
+                        folder.children.addAll(sorted)
+                        sortedFiles = ArrayList(realm.copyFromRealm(sorted, 0))
+                    }
+                    sortedFiles
+                }
+                transaction(files, true)
+            }
         }
     }
 
@@ -755,6 +831,15 @@ object FileController {
         customRealm?.let(block) ?: getRealmInstance().use(block)
     }
 
+    fun prependGalleryCopies(files: List<File>, userDrive: UserDrive) {
+        getRealmInstance(userDrive).use { realm ->
+            realm.executeTransaction {
+                val gallery = getFileById(realm, Gallery.id) ?: realm.copyToRealm(Gallery.file)
+                files.forEach { file -> gallery.children.add(0, realm.copyToRealmOrUpdate(file)) }
+            }
+        }
+    }
+
     private fun RealmList<File>.addAll(realm: Realm, files: List<File>) {
         files.forEach { file ->
             realm.where(File::class.java).equalTo(File::id.name, file.id).findFirst()?.also { managedFile ->
@@ -791,10 +876,13 @@ object FileController {
         realm: Realm,
         order: SortType?,
         withVisibilitySort: Boolean = true,
-        isFavorite: Boolean = false
+        isFavorite: Boolean = false,
+        distinctByDrive: Boolean = false,
     ): RealmResults<File> {
         realm.refresh()
-        return getRealmLiveSortedFiles(getFileById(realm, parentId), order, withVisibilitySort, isFavorite = isFavorite)
+        return getRealmLiveSortedFiles(
+            getFileById(realm, parentId), order, withVisibilitySort, isFavorite = isFavorite, distinctByDrive = distinctByDrive,
+        )
             ?: emptyList(realm)
     }
 
@@ -866,7 +954,8 @@ object FileController {
         order: SortType?,
         withVisibilitySort: Boolean = true,
         localChildren: RealmResults<File>? = null,
-        isFavorite: Boolean = false
+        isFavorite: Boolean = false,
+        distinctByDrive: Boolean = false,
     ): RealmResults<File>? {
         val children = localChildren ?: localFolder?.children
         return children?.where()
@@ -876,18 +965,23 @@ object FileController {
                     if (isFavorite) equalTo(File::isFavorite.name, true)
                     if (withVisibilitySort) sort(File::visibility.name, Sort.DESCENDING)
                     sort(File::type.name, Sort.ASCENDING)
-                    distinct(File::id.name)
+                    distinct(if (distinctByDrive) File::uid.name else File::id.name)
                 }
             }?.findAll()
     }
 
     fun getLocalSortedFolderFiles(
         localFolder: File?,
-        order: SortType,
+        order: SortType?,
         localChildren: RealmResults<File>? = null,
-        currentRealm: Realm? = null
+        currentRealm: Realm? = null,
+        withVisibilitySort: Boolean = true,
+        isFavorite: Boolean = false,
+        distinctByDrive: Boolean = false,
     ): ArrayList<File> {
-        val files = getRealmLiveSortedFiles(localFolder, order, localChildren = localChildren)?.let { realmFiles ->
+        val files = getRealmLiveSortedFiles(
+            localFolder, order, withVisibilitySort, localChildren, isFavorite, distinctByDrive,
+        )?.let { realmFiles ->
             localFolder?.realm?.copyFromRealm(realmFiles, 1) ?: currentRealm?.copyFromRealm(realmFiles, 1)
         }
         return files?.let { ArrayList(it) } ?: arrayListOf()
@@ -917,7 +1011,7 @@ object FileController {
         customRealm: Realm? = null
     ): ArrayList<File> {
         val block: (Realm) -> ArrayList<File> = { currentRealm ->
-            currentRealm.where(File::class.java).like(File::name.name, "*$query*").findAll()?.let { files ->
+            currentRealm.where(File::class.java).greaterThan(File::id.name, 0).like(File::name.name, "*$query*").findAll()?.let { files ->
                 getLocalSortedFolderFiles(null, order, files, currentRealm)
             } ?: arrayListOf()
         }

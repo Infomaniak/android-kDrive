@@ -42,7 +42,9 @@ class SharedWithMeViewModel : ViewModel() {
 
     private val loadSharedWithMeFiles = MutableLiveData<Pair<Int, File.SortType>>()
     val sharedWithMeFiles = loadSharedWithMeFiles.switchMap { (folderId, order) ->
-        sharedWithMeRealm?.let { FileController.getRealmLiveFiles(folderId, it, order).toFlow().asLiveData() }
+        sharedWithMeRealm?.let {
+            FileController.getRealmLiveFiles(folderId, it, order, distinctByDrive = true).toFlow().asLiveData()
+        }
     }
 
     fun loadSharedWithMeFiles(

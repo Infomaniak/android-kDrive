@@ -74,8 +74,14 @@ class MySharesFragment : FileSubTypeListFragment() {
                     folderName = file.name
                 )
             ) else {
-                val fileList = fileAdapter.getFileObjectsList(mainViewModel.realm)
-                Utils.displayFile(mainViewModel, findNavController(), file, fileList)
+                val fileList = fileAdapter.getFiles()
+                Utils.displayFile(
+                    findNavController(),
+                    file,
+                    fileList,
+                    parentFolderId = if (folderId == OTHER_ROOT_ID) MyShares.id else folderId,
+                    sortType = fileListViewModel.sortType,
+                )
             }
         }
         fileAdapter.isSelectingFolder = requireActivity() is SelectFolderActivity
@@ -99,7 +105,7 @@ class MySharesFragment : FileSubTypeListFragment() {
 
             fileListViewModel.getMySharedFiles(fileListViewModel.sortType, navigationArgs.userDrive)
                 .observe(viewLifecycleOwner) {
-                    // forceClean because myShares is not paginated
+                    // The ViewModel emits all pages loaded so far.
                     populateFileList(
                         files = it?.first ?: ArrayList(),
                         folderId = MyShares.id,
