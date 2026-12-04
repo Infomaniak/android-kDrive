@@ -667,7 +667,6 @@ class CloudStorageProvider : DocumentsProvider() {
             uploadUrl,
             ApiController.ApiMethod.POST,
             okHttpClient = runBlocking { AccountUtils.getHttpClient(userDrive.userId, 120) },
-            useKotlinxSerialization = true,
         )
         val file = apiResponse.data
 

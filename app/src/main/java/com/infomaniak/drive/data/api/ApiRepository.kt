@@ -77,9 +77,8 @@ object ApiRepository : ApiRepositoryCore() {
         method: ApiController.ApiMethod,
         body: Any? = null,
         okHttpClient: OkHttpClient = AuthHttpClientProvider.authOkHttpClient,
-        useKotlinxSerialization: Boolean = true,
     ): T {
-        return callApiBlocking(url, method, body, okHttpClient, useKotlinxSerialization)
+        return callApiBlocking(url, method, body, okHttpClient)
     }
 
     private suspend inline fun <reified T> callApiSuspend(
@@ -87,17 +86,15 @@ object ApiRepository : ApiRepositoryCore() {
         method: ApiController.ApiMethod,
         body: Any? = null,
         okHttpClient: OkHttpClient = AuthHttpClientProvider.authOkHttpClient,
-        useKotlinxSerialization: Boolean = true,
-    ): T = ApiController.callApi(url, method, body, okHttpClient, useKotlinxSerialization)
+    ): T = ApiController.callApi(url, method, body, okHttpClient)
 
     private inline fun <reified T> callApiWithCursor(
         url: String,
         method: ApiController.ApiMethod,
         body: Any? = null,
         okHttpClient: OkHttpClient = AuthHttpClientProvider.authOkHttpClient,
-        useKotlinxSerialization: Boolean = true,
     ): T {
-        return callApiBlocking(url, method, body, okHttpClient, useKotlinxSerialization, buildErrorResult = { apiError, translatedErrorRes ->
+        return callApiBlocking(url, method, body, okHttpClient, buildErrorResult = { apiError, translatedErrorRes ->
             CursorApiResponse<Any>(
                 result = ApiResponseStatus.ERROR,
                 error = apiError
@@ -112,9 +109,8 @@ object ApiRepository : ApiRepositoryCore() {
         method: ApiController.ApiMethod,
         body: Any? = null,
         okHttpClient: OkHttpClient = AuthHttpClientProvider.authOkHttpClient,
-        useKotlinxSerialization: Boolean = true,
     ): T {
-        return ApiController.callApi(url, method, body, okHttpClient, useKotlinxSerialization, buildErrorResult = { apiError, translatedErrorRes ->
+        return ApiController.callApi(url, method, body, okHttpClient, buildErrorResult = { apiError, translatedErrorRes ->
             CursorApiResponse<Any>(
                 result = ApiResponseStatus.ERROR,
                 error = apiError
@@ -128,7 +124,7 @@ object ApiRepository : ApiRepositoryCore() {
         okHttpClient: OkHttpClient
     ): ApiResponse<DriveInfo> {
         val url = ApiRoutes.getAllDrivesData()
-        return callApi(url, GET, okHttpClient = okHttpClient, useKotlinxSerialization = true)
+        return callApi(url, GET, okHttpClient = okHttpClient)
     }
 
     fun getFavoriteFiles(
@@ -155,12 +151,10 @@ object ApiRepository : ApiRepositoryCore() {
 
     fun postFavoriteFile(file: File): ApiResponse<Boolean> = callApi(
         ApiRoutes.favorite(file), POST,
-        useKotlinxSerialization = true,
     )
 
     fun deleteFavoriteFile(file: File): ApiResponse<Boolean> = callApi(
         ApiRoutes.favorite(file), DELETE,
-        useKotlinxSerialization = true,
     )
 
     fun getFolderFiles(
@@ -229,7 +223,7 @@ object ApiRepository : ApiRepositoryCore() {
 
     fun getValidChunks(driveId: Int, uploadToken: String, okHttpClient: OkHttpClient): ApiResponse<ValidChunks> {
         val url = "${ApiRoutes.getSession(driveId, uploadToken)}?status[]=${ChunkStatus.OK}&with=chunks"
-        return callApi(url, GET, okHttpClient = okHttpClient, useKotlinxSerialization = true)
+        return callApi(url, GET, okHttpClient = okHttpClient)
     }
 
     fun startUploadSession(driveId: Int, body: StartSessionBody, okHttpClient: OkHttpClient): ApiResponse<StartUploadSession> {
@@ -243,7 +237,6 @@ object ApiRepository : ApiRepositoryCore() {
     fun cancelSession(driveId: Int, uploadToken: String, okHttpClient: OkHttpClient): ApiResponse<Boolean> {
         return callApi(
             ApiRoutes.getSession(driveId, uploadToken), DELETE, okHttpClient = okHttpClient,
-            useKotlinxSerialization = true,
         )
     }
 
@@ -263,7 +256,6 @@ object ApiRepository : ApiRepositoryCore() {
             uploadUrl,
             POST,
             okHttpClient = AuthHttpClientProvider.authOkHttpClient,
-            useKotlinxSerialization = true,
         )
     }
 
@@ -316,15 +308,15 @@ object ApiRepository : ApiRepositoryCore() {
     }
 
     fun deleteFile(file: File): ApiResponse<CancellableAction> {
-        return callApi(ApiRoutes.fileURLV2(file), DELETE, useKotlinxSerialization = true)
+        return callApi(ApiRoutes.fileURLV2(file), DELETE)
     }
 
     fun renameFile(file: File, newName: String): ApiResponse<CancellableAction> {
-        return callApi(ApiRoutes.renameFile(file), POST, mapOf("name" to newName), useKotlinxSerialization = true)
+        return callApi(ApiRoutes.renameFile(file), POST, mapOf("name" to newName))
     }
 
     fun updateFolderColor(file: File, color: String): ApiResponse<Boolean> {
-        return callApi(ApiRoutes.updateFolderColor(file), POST, mapOf("color" to color), useKotlinxSerialization = true)
+        return callApi(ApiRoutes.updateFolderColor(file), POST, mapOf("color" to color))
     }
 
     fun duplicateFile(file: File, destinationId: Int): ApiResponse<File> {
@@ -353,11 +345,11 @@ object ApiRepository : ApiRepositoryCore() {
         callApiSuspend(ApiRoutes.getExternalImports(driveId, page), GET, okHttpClient = okHttpClient)
 
     fun moveFile(file: File, newParent: File): ApiResponse<CancellableAction> {
-        return callApi(ApiRoutes.moveFile(file, newParent.id), POST, useKotlinxSerialization = true)
+        return callApi(ApiRoutes.moveFile(file, newParent.id), POST)
     }
 
     fun getFileShare(okHttpClient: OkHttpClient, file: File): ApiResponse<Share> {
-        return callApi(ApiRoutes.getFileShare(file), GET, okHttpClient = okHttpClient, useKotlinxSerialization = true)
+        return callApi(ApiRoutes.getFileShare(file), GET, okHttpClient = okHttpClient)
     }
 
     fun getFileDetails(file: File, okHttpClient: OkHttpClient = AuthHttpClientProvider.authOkHttpClient): ApiResponse<File> {
@@ -365,16 +357,16 @@ object ApiRepository : ApiRepositoryCore() {
     }
 
     fun getFileCount(file: File): ApiResponse<FileCount> {
-        return callApi(ApiRoutes.getFileCount(file), GET, useKotlinxSerialization = true)
+        return callApi(ApiRoutes.getFileCount(file), GET)
     }
 
     fun getFileComments(file: File, cursor: String?): CursorApiResponse<ArrayList<FileComment>> {
         val url = "${ApiRoutes.fileComments(file)}&${loadCursor(cursor)}"
-        return callApiWithCursor(url, GET, useKotlinxSerialization = true)
+        return callApiWithCursor(url, GET)
     }
 
     fun postFileComment(file: File, body: String): ApiResponse<FileComment> {
-        return callApi(ApiRoutes.fileComments(file), POST, mapOf("body" to body), useKotlinxSerialization = true)
+        return callApi(ApiRoutes.fileComments(file), POST, mapOf("body" to body))
     }
 
     fun answerComment(file: File, commentId: Int, body: String): ApiResponse<FileComment> {
@@ -382,48 +374,47 @@ object ApiRepository : ApiRepositoryCore() {
             ApiRoutes.answerComment(file, commentId),
             POST,
             mapOf("body" to body),
-            useKotlinxSerialization = true
         )
     }
 
     fun putFileComment(file: File, commentId: Int, body: String): ApiResponse<Boolean> {
-        return callApi(ApiRoutes.fileComment(file, commentId), PUT, mapOf("body" to body), useKotlinxSerialization = true)
+        return callApi(ApiRoutes.fileComment(file, commentId), PUT, mapOf("body" to body))
     }
 
     fun deleteFileComment(file: File, commentId: Int): ApiResponse<Boolean> {
-        return callApi(ApiRoutes.fileComment(file, commentId), DELETE, useKotlinxSerialization = true)
+        return callApi(ApiRoutes.fileComment(file, commentId), DELETE)
     }
 
     fun postLikeComment(file: File, commentId: Int): ApiResponse<Boolean> {
-        return callApi(ApiRoutes.likeComment(file, commentId), POST, useKotlinxSerialization = true)
+        return callApi(ApiRoutes.likeComment(file, commentId), POST)
     }
 
     fun postUnlikeComment(file: File, commentId: Int): ApiResponse<Boolean> {
-        return callApi(ApiRoutes.unLikeComment(file, commentId), POST, useKotlinxSerialization = true)
+        return callApi(ApiRoutes.unLikeComment(file, commentId), POST)
     }
 
     fun getShareLink(file: File): ApiResponse<ShareLink> {
-        return callApi(ApiRoutes.shareLink(file), GET, useKotlinxSerialization = true)
+        return callApi(ApiRoutes.shareLink(file), GET)
     }
 
     fun createShareLink(file: File, body: ShareLink.ShareLinkSettings): ApiResponse<ShareLink> {
-        return callApi(ApiRoutes.shareLink(file), POST, body.toJsonElement(), useKotlinxSerialization = true)
+        return callApi(ApiRoutes.shareLink(file), POST, body.toJsonElement())
     }
 
     fun updateShareLink(file: File, body: JsonElement): ApiResponse<Boolean> {
-        return callApi(ApiRoutes.shareLink(file), PUT, body, useKotlinxSerialization = true)
+        return callApi(ApiRoutes.shareLink(file), PUT, body)
     }
 
     fun deleteFileShareLink(file: File): ApiResponse<Boolean> {
-        return callApi(ApiRoutes.shareLink(file), DELETE, useKotlinxSerialization = true)
+        return callApi(ApiRoutes.shareLink(file), DELETE)
     }
 
     fun postFileShareCheck(file: File, body: Map<String, Any>): ApiResponse<ArrayList<FileCheckResult>> {
-        return callApi(ApiRoutes.checkFileShare(file), POST, body, useKotlinxSerialization = true)
+        return callApi(ApiRoutes.checkFileShare(file), POST, body)
     }
 
     fun addMultiAccess(file: File, body: Map<String, Any?>): ApiResponse<ShareableItems> {
-        return callApi(ApiRoutes.accessUrl(file), POST, body, useKotlinxSerialization = true)
+        return callApi(ApiRoutes.accessUrl(file), POST, body)
     }
 
     fun deleteFileShare(file: File, shareableItem: Shareable): ApiResponse<Boolean> {
@@ -433,7 +424,6 @@ object ApiRepository : ApiRepositoryCore() {
                 is Invitation -> ApiRoutes.fileInvitationAccess(file, shareableItem.id)
                 else -> ApiRoutes.userAccess(file, shareableItem.id)
             }, DELETE,
-            useKotlinxSerialization = true,
         )
     }
 
@@ -441,7 +431,6 @@ object ApiRepository : ApiRepositoryCore() {
         return callApi(
             url = ApiRoutes.driveUser(driveId = file.driveId, driveUserId = shareableItem.id),
             method = DELETE,
-            useKotlinxSerialization = true,
         )
     }
 
@@ -452,40 +441,38 @@ object ApiRepository : ApiRepositoryCore() {
                 is Invitation -> ApiRoutes.fileInvitationAccess(file, shareableItem.id)
                 else -> ApiRoutes.userAccess(file, shareableItem.id)
             }, PUT, body,
-            useKotlinxSerialization = true,
         )
     }
 
     fun createCategory(driveId: Int, name: String, color: String): ApiResponse<Category> {
         val body = mapOf("name" to name, "color" to color)
-        return callApi(ApiRoutes.categories(driveId), POST, body, useKotlinxSerialization = true)
+        return callApi(ApiRoutes.categories(driveId), POST, body)
     }
 
     fun editCategory(driveId: Int, categoryId: Int, name: String?, color: String): ApiResponse<Category> {
         val body = arrayMapOf("color" to color).apply {
             name?.let { put("name", it) }
         }
-        return callApi(ApiRoutes.category(driveId, categoryId), PUT, body, useKotlinxSerialization = true)
+        return callApi(ApiRoutes.category(driveId, categoryId), PUT, body)
     }
 
     fun deleteCategory(driveId: Int, categoryId: Int): ApiResponse<Boolean> {
-        return callApi(ApiRoutes.category(driveId, categoryId), DELETE, useKotlinxSerialization = true)
+        return callApi(ApiRoutes.category(driveId, categoryId), DELETE)
     }
 
     fun addCategory(file: File, categoryId: Int): ApiResponse<ShareableItems.FeedbackAccessResource<Int, Unit>> {
-        return callApi(ApiRoutes.fileCategory(file, categoryId), POST, useKotlinxSerialization = true)
+        return callApi(ApiRoutes.fileCategory(file, categoryId), POST)
     }
 
     fun addCategory(files: List<File>, categoryId: Int): ApiResponse<List<ShareableItems.FeedbackAccessResource<Int, Unit>>> {
         val driveId = files.firstOrNull()?.driveId ?: AccountUtils.currentDriveId
         return callApi(
             ApiRoutes.fileCategory(driveId, categoryId), POST, mapOf("file_ids" to files.map { it.id }),
-            useKotlinxSerialization = true,
         )
     }
 
     fun removeCategory(file: File, categoryId: Int): ApiResponse<Boolean> {
-        return callApi(ApiRoutes.fileCategory(file, categoryId), DELETE, useKotlinxSerialization = true)
+        return callApi(ApiRoutes.fileCategory(file, categoryId), DELETE)
     }
 
     fun removeCategory(
@@ -495,7 +482,6 @@ object ApiRepository : ApiRepositoryCore() {
         val driveId = files.firstOrNull()?.driveId ?: AccountUtils.currentDriveId
         return callApi(
             ApiRoutes.fileCategory(driveId, categoryId), DELETE, mapOf("file_ids" to files.map { it.id }),
-            useKotlinxSerialization = true,
         )
     }
 
@@ -505,23 +491,23 @@ object ApiRepository : ApiRepositoryCore() {
     }
 
     fun forceFolderAccess(file: File): ApiResponse<Boolean> {
-        return callApi(ApiRoutes.forceFolderAccess(file), POST, useKotlinxSerialization = true)
+        return callApi(ApiRoutes.forceFolderAccess(file), POST)
     }
 
     fun getDropBox(file: File): ApiResponse<DropBox> {
-        return callApi(ApiRoutes.dropBox(file), GET, useKotlinxSerialization = true)
+        return callApi(ApiRoutes.dropBox(file), GET)
     }
 
     fun updateDropBox(file: File, body: JsonElement): ApiResponse<Boolean> {
-        return callApi(ApiRoutes.dropBox(file), PUT, body, useKotlinxSerialization = true)
+        return callApi(ApiRoutes.dropBox(file), PUT, body)
     }
 
     fun postDropBox(file: File, body: Map<String, Any?>): ApiResponse<DropBox> {
-        return callApi(ApiRoutes.dropBox(file), POST, body, useKotlinxSerialization = true)
+        return callApi(ApiRoutes.dropBox(file), POST, body)
     }
 
     fun deleteDropBox(file: File): ApiResponse<Boolean> {
-        return callApi(ApiRoutes.dropBox(file), DELETE, useKotlinxSerialization = true)
+        return callApi(ApiRoutes.dropBox(file), DELETE)
     }
 
     fun convertFile(file: File): ApiResponse<File> {
@@ -548,12 +534,10 @@ object ApiRepository : ApiRepositoryCore() {
             url = ApiRoutes.emptyTrash(driveId),
             method = DELETE,
             okHttpClient = AuthHttpClientProvider.authOkHttpClientLongTimeout,
-            useKotlinxSerialization = true,
         )
 
     fun deleteTrashFile(file: File): ApiResponse<Boolean> = callApi(
         ApiRoutes.trashURLV2(file), DELETE,
-        useKotlinxSerialization = true,
     )
 
     fun getMySharedFiles(
@@ -572,14 +556,12 @@ object ApiRepository : ApiRepositoryCore() {
     fun undoAction(action: CancellableAction): ApiResponse<Boolean> {
         return callApi(
             ApiRoutes.undoAction(action.driveId), POST, mapOf("cancel_id" to action.cancelId),
-            useKotlinxSerialization = true,
         )
     }
 
     fun performCancellableBulkOperation(bulkOperation: BulkOperation): ApiResponse<CancellableAction> {
         return callApi(
             ApiRoutes.bulkAction(bulkOperation.parent.driveId), POST, bulkOperation.toMap(),
-            useKotlinxSerialization = true,
         )
     }
 
@@ -588,7 +570,7 @@ object ApiRepository : ApiRepositoryCore() {
     }
 
     fun cancelExternalImport(driveId: Int, importId: Int): ApiResponse<Boolean> {
-        return callApi(ApiRoutes.cancelExternalImport(driveId, importId), PUT, useKotlinxSerialization = true)
+        return callApi(ApiRoutes.cancelExternalImport(driveId, importId), PUT)
     }
 
     suspend fun getMyKSuiteData(okHttpClient: OkHttpClient): ApiResponse<MyKSuiteData> {
@@ -596,7 +578,6 @@ object ApiRepository : ApiRepositoryCore() {
             url = MyKSuiteApiRoutes.myKSuiteData(),
             method = GET,
             okHttpClient = okHttpClient,
-            useKotlinxSerialization = true,
         )
     }
 }
