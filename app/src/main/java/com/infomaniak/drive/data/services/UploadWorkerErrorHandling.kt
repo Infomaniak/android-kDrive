@@ -21,6 +21,7 @@ import android.os.Build
 import androidx.work.ListenableWorker.Result
 import androidx.work.WorkInfo.Companion.STOP_REASON_FOREGROUND_SERVICE_TIMEOUT
 import com.infomaniak.core.legacy.utils.isNetworkException
+import com.infomaniak.core.notifications.cancelNotification
 import com.infomaniak.drive.data.api.FileChunkSizeManager.AllowedFileSizeExceededException
 import com.infomaniak.drive.data.api.UploadTask
 import com.infomaniak.drive.data.models.UploadFile
@@ -34,7 +35,6 @@ import com.infomaniak.drive.data.sync.UploadNotifications.outOfMemoryNotificatio
 import com.infomaniak.drive.data.sync.UploadNotifications.productMaintenanceExceptionNotification
 import com.infomaniak.drive.data.sync.UploadNotifications.quotaExceededNotification
 import com.infomaniak.drive.utils.NotificationUtils
-import com.infomaniak.drive.utils.NotificationUtils.cancelNotification
 import com.infomaniak.drive.utils.SyncUtils.disableAutoSync
 import io.sentry.Breadcrumb
 import io.sentry.Sentry
