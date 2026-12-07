@@ -21,7 +21,7 @@ import android.content.Context
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.widget.FrameLayout
-import com.infomaniak.core.legacy.utils.getAttributes
+import com.infomaniak.core.ui.view.extension.getAttributes
 import com.infomaniak.drive.R
 import com.infomaniak.drive.databinding.ViewMenuItemBinding
 

@@ -38,11 +38,11 @@ import androidx.work.WorkManager
 import androidx.work.WorkQuery
 import androidx.work.WorkerParameters
 import com.infomaniak.core.common.autoCancelScope
+import com.infomaniak.core.common.extensions.hasPermissions
 import com.infomaniak.core.file.DATE_TAKEN
 import com.infomaniak.core.file.getFileDatesWithFallback
 import com.infomaniak.core.file.getFileName
 import com.infomaniak.core.file.getPreciseFileSize
-import com.infomaniak.core.legacy.utils.hasPermissions
 import com.infomaniak.core.notifications.notifyCompat
 import com.infomaniak.core.sentry.SentryLog
 import com.infomaniak.drive.R

@@ -24,7 +24,7 @@ import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView.ViewHolder
 import androidx.viewbinding.ViewBinding
 import com.google.android.material.checkbox.MaterialCheckBox
-import com.infomaniak.core.legacy.utils.capitalizeFirstChar
+import com.infomaniak.core.common.extensions.capitalizeFirstChar
 import com.infomaniak.core.legacy.views.LoaderAdapter
 import com.infomaniak.core.common.utils.format
 import com.infomaniak.drive.R

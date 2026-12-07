@@ -29,7 +29,7 @@ import androidx.fragment.app.findFragment
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.shape.CornerFamily
-import com.infomaniak.core.legacy.utils.getAttributes
+import com.infomaniak.core.ui.view.extension.getAttributes
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.models.UploadFile
 import com.infomaniak.drive.databinding.CardviewFileListBinding

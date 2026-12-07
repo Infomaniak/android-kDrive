@@ -23,7 +23,7 @@ import com.infomaniak.core.auth.AccessTokenUsageInterceptor.ApiCallRecord
 import com.infomaniak.core.legacy.utils.SharedValues
 import com.infomaniak.core.legacy.utils.sharedValue
 import com.infomaniak.core.legacy.utils.sharedValueWithOrdinal
-import com.infomaniak.core.legacy.utils.transaction
+import com.infomaniak.core.sharedvalues.transaction
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.models.File.SortType
 import com.infomaniak.drive.data.models.SyncSettings.SavePicturesDate

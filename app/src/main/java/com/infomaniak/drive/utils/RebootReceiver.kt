@@ -21,7 +21,7 @@ import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.infomaniak.core.legacy.utils.hasPermissions
+import com.infomaniak.core.common.extensions.hasPermissions
 import com.infomaniak.drive.data.models.MediaFolder
 import com.infomaniak.drive.utils.SyncUtils.activateSyncIfNeeded
 import com.infomaniak.drive.utils.SyncUtils.startContentObserverService

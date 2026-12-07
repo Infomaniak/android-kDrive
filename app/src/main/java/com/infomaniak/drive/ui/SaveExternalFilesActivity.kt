@@ -40,12 +40,12 @@ import com.google.android.material.textfield.TextInputEditText
 import com.infomaniak.core.applock.AppLockManager
 import com.infomaniak.core.applock.view.AppLockViewActivity
 import com.infomaniak.core.common.extensions.isNightModeEnabled
+import com.infomaniak.core.common.extensions.parcelableExtra
 import com.infomaniak.core.common.utils.FORMAT_NEW_FILE
 import com.infomaniak.core.common.utils.format
 import com.infomaniak.core.file.fileNameFor
 import com.infomaniak.core.file.getFileDatesWithFallback
 import com.infomaniak.core.legacy.utils.parcelableArrayListExtra
-import com.infomaniak.core.legacy.utils.parcelableExtra
 import com.infomaniak.core.legacy.utils.whenResultIsOk
 import com.infomaniak.core.ui.view.extension.hideProgressCatching
 import com.infomaniak.core.ui.view.extension.initProgress

@@ -174,7 +174,7 @@ class PublicShareListFragment : FileListFragment() {
     private fun onMenuClicked(file: File) {
         if (file.isUsable()) {
             publicShareViewModel.fileClicked = file
-            safeNavigate(R.id.publicShareFileActionsBottomSheet)
+            safelyNavigate(R.id.publicShareFileActionsBottomSheet)
         }
     }
 
@@ -268,7 +268,7 @@ class PublicShareListFragment : FileListFragment() {
             action = DownloadAction.OPEN_BOOKMARK,
             navigateToDownloadDialog = {
                 Dispatchers.Main {
-                    safeNavigate(
+                    safelyNavigate(
                         resId = R.id.previewDownloadProgressDialog,
                         args = PreviewDownloadProgressDialogArgs(file.name).toBundle(),
                     )

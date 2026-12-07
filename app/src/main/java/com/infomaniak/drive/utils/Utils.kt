@@ -46,8 +46,8 @@ import androidx.work.workDataOf
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.infomaniak.core.common.utils.DownloadManagerUtils
 import com.infomaniak.core.legacy.utils.showKeyboard
-import com.infomaniak.core.legacy.utils.showToast
 import com.infomaniak.core.sentry.SentryLog
+import com.infomaniak.core.ui.showToast
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.models.AppSettings
 import com.infomaniak.drive.data.models.BulkOperationType

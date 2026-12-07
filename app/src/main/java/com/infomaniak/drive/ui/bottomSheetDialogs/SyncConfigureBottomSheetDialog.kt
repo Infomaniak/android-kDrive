@@ -19,7 +19,7 @@ package com.infomaniak.drive.ui.bottomSheetDialogs
 
 import android.os.Bundle
 import android.view.View
-import com.infomaniak.core.legacy.utils.safeNavigate
+import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.drive.MatomoDrive.MatomoCategory
 import com.infomaniak.drive.MatomoDrive.MatomoName
 import com.infomaniak.drive.MatomoDrive.trackEvent
@@ -38,7 +38,7 @@ class SyncConfigureBottomSheetDialog : InformationBottomSheetDialog() {
         actionButton.setText(R.string.buttonConfigure)
         actionButton.setOnClickListener {
             trackEvent(MatomoCategory.SyncModal, MatomoName.Configure)
-            safeNavigate(R.id.syncSettingsActivity)
+            safelyNavigate(R.id.syncSettingsActivity)
             dismiss()
         }
     }

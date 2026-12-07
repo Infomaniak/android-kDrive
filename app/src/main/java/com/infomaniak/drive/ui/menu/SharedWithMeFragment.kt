@@ -25,6 +25,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.core.legacy.utils.safeNavigate
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.cache.DriveInfosController
@@ -155,7 +156,7 @@ class SharedWithMeFragment : FileSubTypeListFragment() {
     }
 
     private fun openMaintenanceDialog(driveName: String) {
-        safeNavigate(
+        safelyNavigate(
             R.id.driveMaintenanceBottomSheetFragment,
             DriveMaintenanceBottomSheetDialogArgs(driveName).toBundle()
         )

@@ -20,8 +20,8 @@ package com.infomaniak.drive.data.services
 import android.os.Build
 import androidx.work.ListenableWorker.Result
 import androidx.work.WorkInfo.Companion.STOP_REASON_FOREGROUND_SERVICE_TIMEOUT
-import com.infomaniak.core.legacy.utils.isNetworkException
 import com.infomaniak.core.notifications.cancelNotification
+import com.infomaniak.core.network.isNetworkException
 import com.infomaniak.drive.data.api.FileChunkSizeManager.AllowedFileSizeExceededException
 import com.infomaniak.drive.data.api.UploadTask
 import com.infomaniak.drive.data.models.UploadFile

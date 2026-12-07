@@ -18,8 +18,8 @@
 package com.infomaniak.drive
 
 import androidx.fragment.app.Fragment
+import com.infomaniak.core.common.extensions.capitalizeFirstChar
 import com.infomaniak.core.ksuite.ui.utils.MatomoKSuite
-import com.infomaniak.core.legacy.utils.capitalizeFirstChar
 import com.infomaniak.core.matomo.Matomo
 import com.infomaniak.core.matomo.Matomo.TrackerAction
 import com.infomaniak.drive.data.models.BulkOperationType
