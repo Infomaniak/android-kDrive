@@ -24,6 +24,8 @@ import androidx.core.app.NotificationCompat
 import com.infomaniak.core.legacy.utils.NotificationUtilsCore
 import com.infomaniak.core.twofactorauth.back.notifications.TwoFactorAuthNotifications
 import com.infomaniak.drive.R
+import com.infomaniak.core.notifications.buildNotificationChannel as buildCoreNotificationChannel
+import com.infomaniak.core.notifications.createNotificationChannels as createCoreNotificationChannels
 
 object NotificationUtils : NotificationUtilsCore() {
 
@@ -110,7 +112,7 @@ object NotificationUtils : NotificationUtilsCore() {
     fun Context.initNotificationChannel() {
         val channelList = ArrayList<NotificationChannel>()
 
-        val uploadServiceChannel = buildNotificationChannel(
+        val uploadServiceChannel = buildCoreNotificationChannel(
             getString(R.string.notification_channel_id_upload_service),
             getString(R.string.notificationUploadServiceChannelName),
             NotificationManager.IMPORTANCE_MIN
@@ -119,7 +121,7 @@ object NotificationUtils : NotificationUtilsCore() {
         }
         channelList.add(uploadServiceChannel)
 
-        val uploadDownloadChannel = buildNotificationChannel(
+        val uploadDownloadChannel = buildCoreNotificationChannel(
             getString(R.string.notification_channel_id_upload_download),
             getString(R.string.notificationUploadDownloadChannelName),
             NotificationManager.IMPORTANCE_DEFAULT
@@ -128,21 +130,21 @@ object NotificationUtils : NotificationUtilsCore() {
         }
         channelList.add(uploadDownloadChannel)
 
-        val sharedWithMeChannel = buildNotificationChannel(
+        val sharedWithMeChannel = buildCoreNotificationChannel(
             getString(R.string.notification_channel_id_shared),
             getString(R.string.notificationSharedWithMeChannelName),
             NotificationManager.IMPORTANCE_DEFAULT
         )
         channelList.add(sharedWithMeChannel)
 
-        val commentChannel = buildNotificationChannel(
+        val commentChannel = buildCoreNotificationChannel(
             getString(R.string.notification_channel_id_comment),
             getString(R.string.notificationCommentChannelName),
             NotificationManager.IMPORTANCE_HIGH
         )
         channelList.add(commentChannel)
 
-        val generalChannel = buildNotificationChannel(
+        val generalChannel = buildCoreNotificationChannel(
             getString(R.string.notification_channel_id_general),
             getString(R.string.notificationGeneralChannelName),
             NotificationManager.IMPORTANCE_DEFAULT
@@ -151,6 +153,6 @@ object NotificationUtils : NotificationUtilsCore() {
 
         channelList.add(TwoFactorAuthNotifications.channel())
 
-        createNotificationChannels(channelList)
+        createCoreNotificationChannels(channelList)
     }
 }

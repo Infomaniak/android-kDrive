@@ -20,6 +20,7 @@ package com.infomaniak.drive.data.services
 import android.content.Context
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.infomaniak.core.notifications.cancelNotification
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.cache.FileController
 import com.infomaniak.drive.data.models.File
@@ -28,7 +29,6 @@ import com.infomaniak.drive.data.models.UserDrive
 import com.infomaniak.drive.utils.AccountUtils
 import com.infomaniak.drive.utils.DownloadOfflineFileManager
 import com.infomaniak.drive.utils.NotificationUtils.BULK_DOWNLOAD_ID
-import com.infomaniak.drive.utils.NotificationUtils.cancelNotification
 
 class BulkDownloadWorker(context: Context, workerParams: WorkerParameters) : BaseDownloadWorker(context, workerParams) {
 
