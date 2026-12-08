@@ -150,7 +150,7 @@ class VideoActivity : AppCompatActivity() {
             if (args.fileId > 0) {
                 viewModel.loadFile(
                     fileId = args.fileId,
-                    driveId = args.driveId,
+                    userDrive = args.userDrive,
                     publicShareUuid = args.publicShareUuid,
                     publicShareAuthToken = args.publicShareAuthToken,
                 ) { file ->

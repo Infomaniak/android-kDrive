@@ -35,7 +35,7 @@ class PlaybackViewModel(application: Application) : AndroidViewModel(application
 
     val offlineFile: IOFile? by lazy {
         if (currentFile?.isOffline == true) {
-            currentFile?.getOfflineFile(getApplication(), userDrive.userId)
+            userDrive?.let { currentFile?.getOfflineFile(getApplication(), it.userId) }
         } else {
             null
         }
@@ -43,29 +43,30 @@ class PlaybackViewModel(application: Application) : AndroidViewModel(application
 
     val offlineIsComplete by lazy { isOfflineFileComplete(offlineFile) }
 
-    var currentFile: File? = null
+    private var currentFile: File? = null
 
-    private val userDrive by lazy { UserDrive() }
+    private var userDrive: UserDrive? = null
 
     fun loadFile(
         fileId: Int,
-        driveId: Int,
+        userDrive: UserDrive,
         publicShareUuid: String?,
         publicShareAuthToken: String?,
         callback: (File?) -> Unit,
     ) {
         viewModelScope.launch {
+            this@PlaybackViewModel.userDrive = userDrive
             currentFile = if (publicShareUuid.isNullOrBlank()) {
-                loadDriveFile(fileId)
+                loadDriveFile(fileId, userDrive)
             } else {
-                loadPublicShareFile(fileId, driveId, publicShareUuid, publicShareAuthToken)
+                loadPublicShareFile(fileId, userDrive.driveId, publicShareUuid, publicShareAuthToken)
             }
             callback(currentFile)
         }
     }
 
-    private suspend fun loadDriveFile(fileId: Int): File? = runCatching {
-        FileController.getFileByUidOrId(fileId, userDrive) ?: withContext(Dispatchers.IO) {
+    private suspend fun loadDriveFile(fileId: Int, userDrive: UserDrive): File? = runCatching {
+        FileController.getFileByUid(fileId, userDrive) ?: withContext(Dispatchers.IO) {
             val okHttpClient = AccountUtils.getHttpClient(userDrive.userId)
             FileController.getRemoteFile(fileId, userDrive.driveId, okHttpClient)?.also { remoteFile ->
                 FileController.saveRemoteFileToDb(remoteFile, userDrive, okHttpClient)

@@ -177,7 +177,7 @@ open class PreviewPlaybackFragment : PreviewFragment() {
                     putExtras(
                         VideoActivityArgs(
                             fileId = file.id,
-                            driveId = file.driveId,
+                            userDrive = previewSliderViewModel.userDrive.copy(driveId = file.driveId),
                             publicShareUuid = file.publicShareUuid.takeIf(String::isNotBlank),
                             publicShareAuthToken = file.publicShareAuthToken,
                         ).toBundle()

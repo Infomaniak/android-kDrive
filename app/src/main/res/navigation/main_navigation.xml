@@ -389,9 +389,8 @@
             android:name="fileId"
             app:argType="integer" />
         <argument
-            android:name="driveId"
-            android:defaultValue="0"
-            app:argType="integer" />
+            android:name="userDrive"
+            app:argType="com.infomaniak.drive.data.models.UserDrive" />
         <argument
             android:name="publicShareUuid"
             android:defaultValue="@null"
