@@ -74,6 +74,7 @@ import com.infomaniak.drive.utils.SyncUtils.uploadFolder
 import com.infomaniak.drive.views.FileInfoActionsView.Companion.SINGLE_OPERATION_CUSTOM_TAG
 import io.sentry.Sentry
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -262,7 +263,7 @@ object Utils {
                 Sentry.captureException(exception)
                 navController.context.showToast(title = navController.context.getString(R.string.anErrorHasOccurred))
             } finally {
-                if (!navigated) token?.let(store::delete)
+                if (!navigated) token?.let { withContext(NonCancellable + Dispatchers.IO) { store.delete(it) } }
             }
         }
     }

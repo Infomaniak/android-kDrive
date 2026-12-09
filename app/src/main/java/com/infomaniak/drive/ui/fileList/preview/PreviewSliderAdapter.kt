@@ -37,12 +37,14 @@ class PreviewSliderAdapter(
 
     private var files = ArrayList<File>()
     private var filePagesIds: ArrayList<Long> = ArrayList()
+    private val pendingPages = mutableSetOf<Pair<Int, Int>>()
 
     override fun getItemCount() = files.size
 
     @OptIn(UnstableApi::class)
     override fun createFragment(position: Int): Fragment {
         val file = getFile(position)
+        if (isPending(file)) return Fragment()
         val args = PreviewFragmentArgs(
             fileId = file.id,
             userDrive = if (isPublicShared) userDrive else userDrive.copy(driveId = file.driveId),
@@ -58,7 +60,9 @@ class PreviewSliderAdapter(
         }.apply { arguments = args }
     }
 
-    fun setFiles(files: ArrayList<File>) {
+    fun setFiles(files: ArrayList<File>, pending: Set<Pair<Int, Int>>) {
+        pendingPages.clear()
+        pendingPages.addAll(pending)
         this.files = files.filter { !it.isFolder() } as ArrayList<File>
         this.filePagesIds = this.files.map { it.previewItemId() } as ArrayList
     }
@@ -66,6 +70,17 @@ class PreviewSliderAdapter(
     fun getPosition(file: File): Int = files.indexOfFirst { it.id == file.id && it.driveId == file.driveId }
 
     fun getFile(position: Int): File = files[position]
+
+    fun isPending(file: File): Boolean = (file.id to file.driveId) in pendingPages
+
+    fun resolveFile(file: File) {
+        val index = getPosition(file)
+        if (index < 0 || !isPending(files[index])) return
+        pendingPages.remove(file.id to file.driveId)
+        files[index] = file
+        filePagesIds[index] = getItemId(index)
+        notifyItemChanged(index)
+    }
 
     fun updateFile(fileId: Int, driveId: Int, transaction: (file: File) -> Unit) {
         val filePosition = files.indexOfFirst { it.id == fileId && it.driveId == driveId }
@@ -81,8 +96,9 @@ class PreviewSliderAdapter(
     fun deleteFile(file: File): Boolean {
         val index = getPosition(file)
         if (index >= 0) {
+            filePagesIds.removeAt(index)
             val removed = files.removeAt(index)
-            filePagesIds.remove(removed.previewItemId())
+            pendingPages.remove(removed.id to removed.driveId)
             notifyItemRemoved(index)
         }
         return files.isEmpty()
@@ -92,5 +108,7 @@ class PreviewSliderAdapter(
 
     override fun containsItem(itemId: Long): Boolean = filePagesIds.contains(itemId)
 
-    private fun File.previewItemId(): Long = previewItemId(id, driveId)
+    private fun File.previewItemId(): Long =
+        // Use a different stable ID so the pager replaces the placeholder with the typed fragment.
+        previewItemId(id, driveId).let { if (isPending(this)) it.inv() else it }
 }

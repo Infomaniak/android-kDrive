@@ -72,13 +72,23 @@ import com.infomaniak.drive.views.FileInfoActionsView.OnItemClickListener.Compan
 import io.realm.Realm
 import io.sentry.Sentry
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+
+internal suspend fun resolveInitialPreviewFiles(
+    keys: List<Pair<Int, Int>>,
+    selectedKey: Pair<Int, Int>,
+    cachedFiles: Map<Pair<Int, Int>, File>,
+    loadSelected: suspend (File) -> File?,
+): Pair<List<File>, Set<Pair<Int, Int>>> {
+    val pending = mutableSetOf<Pair<Int, Int>>()
+    val files = keys.mapNotNull { key ->
+        cachedFiles[key] ?: File(id = key.first, driveId = key.second).let { file ->
+            if (key == selectedKey) loadSelected(file) else file.also { pending.add(key) }
+        }
+    }
+    return files to pending
+}
 
 class PreviewSliderFragment : BasePreviewSliderFragment(), FileInfoActionsView.OnItemClickListener {
 
@@ -135,9 +145,13 @@ class PreviewSliderFragment : BasePreviewSliderFragment(), FileInfoActionsView.O
             val keys = (sourceKeys + previewSliderViewModel.addedFileKeys).distinct().filterNot { it in removedKeys }
             val (folderFiles, requestedIds, cachedFiles) =
                 loadCachedPreviewFiles(parentFolderId, keys, removedKeys, selectedKey, sortType)
-            val missingIds = requestedIds.filterNot { it in cachedFiles }
-            val remoteFiles = loadRemotePreviewFiles(missingIds)
-            folderFiles + requestedIds.mapNotNull { cachedFiles[it] ?: remoteFiles[it] }
+            val (requestedFiles, pending) = resolveInitialPreviewFiles(
+                requestedIds, selectedKey, cachedFiles, ::loadPendingPreviewFile,
+            )
+            (folderFiles + requestedFiles) to pending
+        }.let { (files, pending) ->
+            pendingPreviewKeys.addAll(pending)
+            files
         }
     }
 
@@ -192,21 +206,21 @@ class PreviewSliderFragment : BasePreviewSliderFragment(), FileInfoActionsView.O
         )
     }
 
-    private suspend fun loadRemotePreviewFiles(missingIds: List<Pair<Int, Int>>): Map<Pair<Int, Int>, File> {
-        if (missingIds.isEmpty()) return emptyMap()
-        val client = AccountUtils.getHttpClient(userDrive.userId)
-        val semaphore = Semaphore(6)
-        return coroutineScope {
-            missingIds.map { (id, driveId) ->
-                async {
-                    semaphore.withPermit {
-                        ApiRepository.getFileDetails(File(id = id, driveId = driveId), client).let { response ->
-                            if (!response.isSuccess()) Sentry.captureMessage("Unable to load preview file $id")
-                            response.data.takeIf { response.isSuccess() && it?.id == id && it.driveId == driveId }
-                        }
-                    }
-                }
-            }.awaitAll().filterNotNull().associateBy { it.id to it.driveId }
+    override suspend fun loadPendingPreviewFile(file: File): File? {
+        val sourceDrive = UserDrive(navigationArgs.userId, navigationArgs.driveId, navigationArgs.isSharedWithMe)
+        return withContext(Dispatchers.IO) {
+            FileController.getRealmInstance(sourceDrive).use { realm ->
+                realm.where(File::class.java)
+                    .equalTo(File::uid.name, "${file.id}_${file.driveId}").findFirst()
+                    ?.takeUnless(File::isFolder)?.let { return@withContext realm.copyFromRealm(it, 1) }
+            }
+            val response = ApiRepository.getFileDetails(file, AccountUtils.getHttpClient(sourceDrive.userId))
+            response.data?.takeIf {
+                response.isSuccess() && it.id == file.id && it.driveId == file.driveId && !it.isFolder()
+            } ?: run {
+                Sentry.captureMessage("Unable to load preview file ${file.id}")
+                null
+            }
         }
     }
 

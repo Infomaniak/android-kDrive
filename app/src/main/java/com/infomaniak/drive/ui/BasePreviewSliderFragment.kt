@@ -41,6 +41,7 @@ import com.infomaniak.core.legacy.utils.getBackNavigationResult
 import com.infomaniak.core.ui.view.extension.setMargins
 import com.infomaniak.core.ui.view.utils.SnackbarUtils.showSnackbar
 import com.infomaniak.drive.MatomoDrive.trackScreen
+import com.infomaniak.drive.MainApplication
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.models.File
 import com.infomaniak.drive.data.models.UserDrive
@@ -66,6 +67,7 @@ import com.infomaniak.drive.views.FileInfoActionsView
 import com.infomaniak.drive.views.PreviewHeaderView
 import io.sentry.Sentry
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -96,17 +98,22 @@ abstract class BasePreviewSliderFragment : Fragment(), FileInfoActionsView.OnIte
 
     override lateinit var currentFile: File
     private val previewFiles = mutableListOf<File>()
+    protected val pendingPreviewKeys = mutableSetOf<Pair<Int, Int>>()
+    private var pendingPageJob: Job? = null
     private var restoringInitialPage = false
     protected var isPreviewReady = false
         private set
     private val previewReady = MutableStateFlow(false)
 
     protected abstract suspend fun loadPreviewFiles(): List<File>
+    protected open suspend fun loadPendingPreviewFile(file: File): File? = null
     protected abstract fun onPreviewReady()
     protected open fun onPreviewDisplayed() = Unit
 
     fun getPreviewFile(fileId: Int, driveId: Int?): File? =
-        previewFiles.firstOrNull { it.id == fileId && (driveId == null || it.driveId == driveId) }
+        previewFiles.firstOrNull {
+            it.id == fileId && (driveId == null || it.driveId == driveId) && (it.id to it.driveId) !in pendingPreviewKeys
+        }
 
     suspend fun awaitPreviewFiles() {
         previewReady.first { it }
@@ -127,7 +134,7 @@ abstract class BasePreviewSliderFragment : Fragment(), FileInfoActionsView.OnIte
     val previewPDFHandler by lazy {
         PreviewPDFHandler(
             setPrintVisibility = { isGone ->
-                if (_binding == null) return@PreviewPDFHandler
+                if (_binding == null || !previewReady.value) return@PreviewPDFHandler
                 setPrintButtonVisibility(isGone)
             },
         )
@@ -137,8 +144,9 @@ abstract class BasePreviewSliderFragment : Fragment(), FileInfoActionsView.OnIte
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         previewSliderViewModel.previewListToken?.let { token ->
-            val store = PreviewListStore(requireContext().applicationContext)
-            previewSliderViewModel.onPreviewClosed = { store.delete(token) }
+            val application = requireActivity().application as MainApplication
+            val store = PreviewListStore(application)
+            previewSliderViewModel.onPreviewClosed = { application.launchCacheCleanup { store.delete(token) } }
         }
         downloadPermissions.registerPermissions(this) { authorized ->
             if (authorized) viewLifecycleOwner.lifecycleScope.launch {
@@ -150,6 +158,7 @@ abstract class BasePreviewSliderFragment : Fragment(), FileInfoActionsView.OnIte
         viewLifecycleOwner.lifecycleScope.launch {
             try {
                 previewFiles.clear()
+                pendingPreviewKeys.clear()
                 previewFiles.addAll(loadPreviewFiles().filterNot(File::isFolder))
                 val selectedId = previewSliderViewModel.currentFileId
                 val selectedFile = getPreviewFile(selectedId, if (isPublicShared) null else previewSliderViewModel.currentDriveId)
@@ -210,7 +219,7 @@ abstract class BasePreviewSliderFragment : Fragment(), FileInfoActionsView.OnIte
             isPublicShared = isPublicShared,
         )
 
-        previewSliderAdapter.setFiles(ArrayList(previewFiles))
+        previewSliderAdapter.setFiles(ArrayList(previewFiles), pendingPreviewKeys)
         restoringInitialPage = true
         initViewPager()
         viewPager.setCurrentItem(previewSliderAdapter.getPosition(currentFile), false)
@@ -218,7 +227,9 @@ abstract class BasePreviewSliderFragment : Fragment(), FileInfoActionsView.OnIte
         onPreviewPageSelected(previewSliderAdapter.getPosition(currentFile))
 
         previewSliderViewModel.pdfIsDownloading.observe(viewLifecycleOwner) { isDownloading ->
-            if (!currentFile.isOnlyOfficePreview()) header.toggleOpenWithVisibility(isVisible = !isDownloading)
+            if (previewReady.value && !currentFile.isOnlyOfficePreview()) {
+                header.toggleOpenWithVisibility(isVisible = !isDownloading)
+            }
         }
 
         binding.header.enableEdgeToEdge(withBottom = false, withRight = false)
@@ -288,9 +299,19 @@ abstract class BasePreviewSliderFragment : Fragment(), FileInfoActionsView.OnIte
 
     private fun onPreviewPageSelected(position: Int) {
         val file = previewSliderAdapter.getFile(position)
-        currentFile = file
+        if (pendingPageJob?.isActive == true && previewSliderViewModel.currentFileId == file.id &&
+            previewSliderViewModel.currentDriveId == file.driveId
+        ) return
+        pendingPageJob?.cancel()
         previewSliderViewModel.currentFileId = file.id
         previewSliderViewModel.currentDriveId = file.driveId
+        if (previewSliderAdapter.isPending(file)) {
+            showPendingPreview(file)
+            return
+        }
+        currentFile = file
+        binding.previewLoading.isGone = true
+        bottomSheetView.isVisible = isOverlayShown
         if (!isPublicShared) userDrive = userDrive.copy(driveId = file.driveId)
         previewSliderViewModel.userDrive = userDrive
 
@@ -312,6 +333,39 @@ abstract class BasePreviewSliderFragment : Fragment(), FileInfoActionsView.OnIte
         setPrintButtonVisibility(isGone = !file.isPDF() || !canDownloadFiles)
         (bottomSheetView as? FileInfoActionsView)?.openWith?.isGone = isPublicShared
         bottomSheetUpdates.tryEmit(file)
+        previewReady.value = true
+    }
+
+    private fun showPendingPreview(file: File) {
+        previewReady.value = false
+        binding.previewLoading.isVisible = true
+        binding.header.toggleEditVisibility(false)
+        binding.header.toggleOpenWithVisibility(false)
+        binding.header.setPageNumberVisibility(false)
+        bottomSheetView.isGone = true
+        childFragmentManager.fragments.filterIsInstance<PreviewPlaybackFragment>().forEach { it.onFragmentUnselected() }
+        pendingPageJob = viewLifecycleOwner.lifecycleScope.launch {
+            val resolved = try {
+                loadPendingPreviewFile(file)
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                Sentry.captureException(exception)
+                null
+            }
+            if (resolved == null) {
+                binding.previewLoading.isGone = true
+                showSnackbar(R.string.errorFileNotFound)
+                return@launch
+            }
+            val index = previewFiles.indexOfFirst { it.id == file.id && it.driveId == file.driveId }
+            if (index < 0) return@launch
+            previewFiles[index] = resolved
+            pendingPreviewKeys.remove(file.id to file.driveId)
+            previewSliderAdapter.resolveFile(resolved)
+            pendingPageJob = null
+            onPreviewPageSelected(binding.viewPager.currentItem)
+        }
     }
 
     protected fun removeFileFromSlider(file: File): Boolean {

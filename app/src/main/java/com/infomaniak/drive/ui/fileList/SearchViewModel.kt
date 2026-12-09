@@ -23,6 +23,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.liveData
 import androidx.lifecycle.switchMap
 import com.infomaniak.core.network.utils.ApiErrorCode.Companion.translateError
+import com.infomaniak.drive.MainApplication
 import com.infomaniak.drive.data.api.ApiRepository
 import com.infomaniak.drive.data.cache.FileController
 import com.infomaniak.drive.data.models.ExtensionType
@@ -39,6 +40,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.ensureActive
+import splitties.init.appCtx
 import java.util.Date
 import kotlin.coroutines.coroutineContext
 
@@ -47,6 +49,7 @@ class SearchViewModel : ViewModel() {
     private var searchFilesJob: Job = Job()
     private val searchLock = Any()
     private val searchedDrives = mutableSetOf<UserDrive>()
+    private val cacheOwner = Any()
 
     val visibilityMode = MutableLiveData(VisibilityMode.RECENT_SEARCHES)
 
@@ -96,7 +99,7 @@ class SearchViewModel : ViewModel() {
 
             coroutineContext.ensureActive()
             if (apiResponse.isSuccess()) {
-                FileController.cacheSearchFiles(apiResponse.data.orEmpty(), userDrive, isFirstPage = requestCursor == null) {
+                FileController.cacheSearchFiles(apiResponse.data.orEmpty(), userDrive, cacheOwner, requestCursor == null) {
                     requestJob.isActive
                 }
             }
@@ -116,7 +119,9 @@ class SearchViewModel : ViewModel() {
                 )
             } else {
                 val files = FileController.searchFiles(query, order, userDrive)
-                FileController.cacheSearchFiles(files, userDrive, isFirstPage = true, fromRealm = true) { requestJob.isActive }
+                FileController.cacheSearchFiles(files, userDrive, cacheOwner, isFirstPage = true, fromRealm = true) {
+                    requestJob.isActive
+                }
                 emit(
                     FileListFragment.FolderFilesResult(
                         files = files,
@@ -150,7 +155,11 @@ class SearchViewModel : ViewModel() {
 
     override fun onCleared() {
         cancelDownloadFiles()
-        searchedDrives.forEach(FileController::clearSearchFiles)
+        val drives = searchedDrives.toList()
+        val owner = cacheOwner
+        (appCtx as MainApplication).launchCacheCleanup {
+            drives.forEach { FileController.clearSearchFiles(it, owner) }
+        }
         super.onCleared()
     }
 }

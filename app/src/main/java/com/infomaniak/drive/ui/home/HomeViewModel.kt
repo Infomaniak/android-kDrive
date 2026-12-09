@@ -24,8 +24,11 @@ import androidx.lifecycle.viewModelScope
 import com.infomaniak.drive.data.api.ApiRepository
 import com.infomaniak.drive.data.cache.FileController
 import com.infomaniak.drive.data.models.FileActivity
+import com.infomaniak.drive.data.models.UserDrive
+import com.infomaniak.drive.utils.AccountUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import java.util.Date
@@ -70,14 +73,16 @@ class HomeViewModel : ViewModel() {
         cursor: String? = null,
     ) {
         lastActivityJob?.cancel()
+        val userDrive = UserDrive(driveId = driveId)
         lastActivityJob = viewModelScope.launch(Dispatchers.IO) {
-            val lastActivityResult = getLastActivities(driveId, forceDownload, isFirstPage, cursor)
-            if (lastActivityJob?.isActive == true) lastActivitiesResult.postValue(lastActivityResult)
+            val lastActivityResult = getLastActivities(userDrive, forceDownload, isFirstPage, cursor)
+            ensureActive()
+            lastActivitiesResult.postValue(lastActivityResult)
         }
     }
 
-    private fun getLastActivities(
-        driveId: Int,
+    private suspend fun getLastActivities(
+        userDrive: UserDrive,
         forceDownload: Boolean,
         isFirstPage: Boolean,
         cursor: String?,
@@ -86,10 +91,10 @@ class HomeViewModel : ViewModel() {
         fun isDownloadIntervalShort(): Boolean = (Date().time - lastActivitiesTime) < DOWNLOAD_INTERVAL
 
         fun lastActivityResultFromRemote(data: ArrayList<FileActivity>, isComplete: Boolean): LastActivityResult {
+            FileController.storeFileActivities(data, userDrive)
             val mergeAndCleanActivities = mergeAndCleanActivities(data)
             lastActivities.addAll(data)
             lastMergedActivities.addAll(mergeAndCleanActivities)
-            FileController.storeFileActivities(data)
 
             return LastActivityResult(
                 mergedActivities = mergeAndCleanActivities,
@@ -99,7 +104,7 @@ class HomeViewModel : ViewModel() {
         }
 
         fun lastActivityResultFromLocal(): LastActivityResult {
-            val localActivities = FileController.getActivities()
+            val localActivities = FileController.getActivities(userDrive)
             val mergeAndCleanActivities = mergeAndCleanActivities(localActivities)
             lastActivities = localActivities
             lastMergedActivities = mergeAndCleanActivities
@@ -115,13 +120,13 @@ class HomeViewModel : ViewModel() {
 
         lastActivitiesTime = Date().time
 
-        val apiResponse = ApiRepository.getLastActivities(driveId, cursor)
-        lastActivityJob?.ensureActive()
+        val apiResponse = ApiRepository.getLastActivities(userDrive.driveId, cursor, AccountUtils.getHttpClient(userDrive.userId))
+        currentCoroutineContext().ensureActive()
         val apiResponseData = apiResponse.data
         currentCursor = apiResponse.cursor
 
         if (apiResponse.isSuccess() && isFirstPage) {
-            FileController.removeOrphanAndActivityFiles()
+            FileController.getRealmInstance(userDrive).use { FileController.removeOrphanAndActivityFiles(it) }
             lastActivities = arrayListOf()
             lastMergedActivities = arrayListOf()
         }

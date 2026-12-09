@@ -6,12 +6,40 @@
 package com.infomaniak.drive.ui.fileList.preview
 
 import androidx.lifecycle.SavedStateHandle
+import com.infomaniak.drive.data.models.File
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 
 class PreviewSliderViewModelTest {
+
+    @Test
+    fun `cached selection opens without resolving missing neighbors`() = runBlocking {
+        val cached = File(id = 12, driveId = 2)
+        val keys = listOf(12 to 1, 12 to 2, 13 to 2)
+        val (files, pending) = resolveInitialPreviewFiles(keys, 12 to 2, mapOf((12 to 2) to cached)) {
+            error("A cached selection must not start a remote request")
+        }
+
+        assertEquals(keys, files.map { it.id to it.driveId })
+        assertEquals(setOf(12 to 1, 13 to 2), pending)
+    }
+
+    @Test
+    fun `initial load requests only the selected missing file`() = runBlocking {
+        val keys = listOf(12 to 1, 12 to 2, 13 to 2)
+        val requested = mutableListOf<Pair<Int, Int>>()
+        val (files, pending) = resolveInitialPreviewFiles(keys, 12 to 2, emptyMap()) { file ->
+            requested.add(file.id to file.driveId)
+            file.apply { name = "Selected" }
+        }
+
+        assertEquals(listOf(12 to 2), requested)
+        assertEquals("Selected", files[1].name)
+        assertEquals(setOf(12 to 1, 13 to 2), pending)
+    }
 
     @Test
     fun `page removal selects the replacement or preserves a different selection`() {

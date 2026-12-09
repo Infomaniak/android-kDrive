@@ -65,6 +65,8 @@ import com.infomaniak.drive.utils.MyKSuiteDataUtils
 import com.infomaniak.drive.utils.NotificationUtils.buildGeneralNotification
 import com.infomaniak.drive.utils.NotificationUtils.initNotificationChannel
 import dagger.hilt.android.HiltAndroidApp
+import io.sentry.Sentry
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -91,6 +93,18 @@ open class MainApplication : Application(), SingletonImageLoader.Factory, Defaul
     private val appUpdateWorkerScheduler by lazy { AppUpdateScheduler(applicationContext) }
 
     protected val applicationScope = CoroutineScope(Dispatchers.Default + CoroutineName("MainApplication"))
+
+    internal fun launchCacheCleanup(block: () -> Unit) {
+        applicationScope.launch(Dispatchers.IO) {
+            try {
+                block()
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                Sentry.captureException(exception)
+            }
+        }
+    }
 
     override fun onCreate() {
         super<Application>.onCreate()

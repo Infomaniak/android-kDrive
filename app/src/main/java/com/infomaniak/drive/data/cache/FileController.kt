@@ -66,6 +66,7 @@ import kotlinx.coroutines.invoke
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.util.Calendar
+import java.util.concurrent.ConcurrentHashMap
 
 object FileController {
 
@@ -505,9 +506,12 @@ object FileController {
         saveFiles(Favorites.file, files, replaceOldData, realm)
     }
 
+    private val searchCacheOwners = ConcurrentHashMap<UserDrive, Any>()
+
     fun cacheSearchFiles(
         files: List<File>,
         userDrive: UserDrive,
+        owner: Any,
         isFirstPage: Boolean,
         fromRealm: Boolean = false,
         shouldWrite: () -> Boolean,
@@ -536,13 +540,15 @@ object FileController {
                     if (cachedIds.add(uid)) searchFolder.children.add(cached)
                 }
                 if (!shouldWrite()) throw CancellationException("Search was cancelled while caching")
+                searchCacheOwners[userDrive] = owner
             }
         }
     }
 
-    fun clearSearchFiles(userDrive: UserDrive) {
+    fun clearSearchFiles(userDrive: UserDrive, owner: Any) {
         getRealmInstance(userDrive).use { realm ->
             realm.executeTransaction {
+                if (!searchCacheOwners.remove(userDrive, owner)) return@executeTransaction
                 getFileById(realm, Search.id)?.children?.clear()
             }
         }
@@ -754,9 +760,9 @@ object FileController {
         }
     }
 
-    fun getActivities(): ArrayList<FileActivity> {
+    fun getActivities(userDrive: UserDrive): ArrayList<FileActivity> {
         val activityResults = arrayListOf<FileActivity>()
-        getRealmInstance().use { realm ->
+        getRealmInstance(userDrive).use { realm ->
             realm.where(FileActivity::class.java)
                 .sort(FileActivity::createdAt.name, Sort.DESCENDING)
                 .findAll()?.forEach { fileActivity ->
@@ -805,19 +811,21 @@ object FileController {
         }
     }
 
-    fun storeFileActivities(fileActivities: ArrayList<FileActivity>) {
-        getRealmInstance().use { realm ->
-            realm.beginTransaction()
-            fileActivities.forEach { fileActivity ->
-                fileActivity.userId = fileActivity.user?.id
-                fileActivity.file?.let { file ->
-                    realm.where(File::class.java).equalTo(File::id.name, file.id).findFirst()
-                }?.let { localFile ->
-                    fileActivity.file?.keepOldLocalFilesData(localFile)
+    fun storeFileActivities(fileActivities: ArrayList<FileActivity>, userDrive: UserDrive) {
+        getRealmInstance(userDrive).use { realm ->
+            realm.executeTransaction {
+                fileActivities.forEach { activity ->
+                    activity.userId = activity.user?.id
+                    activity.file?.let { file ->
+                        if (file.driveId <= 0) file.driveId = userDrive.driveId
+                        file.initUid()
+                        realm.where(File::class.java).equalTo(File::uid.name, file.uid).findFirst()?.let { localFile ->
+                            file.keepOldLocalFilesData(localFile)
+                        }
+                    }
+                    realm.insertOrUpdate(activity)
                 }
-                realm.insertOrUpdate(fileActivity)
             }
-            realm.commitTransaction()
         }
     }
 
@@ -864,9 +872,12 @@ object FileController {
     fun removeOrphanFiles(customRealm: Realm? = null) {
         val block: (Realm) -> Unit = { realm ->
             realm.executeTransaction {
+                val activityFileUids = realm.where(FileActivity::class.java).findAll()
+                    .mapNotNullTo(mutableSetOf()) { it.file?.uid }
                 realm.where(File::class.java)
                     .greaterThan(File::id.name, ROOT_ID)
                     .isEmpty(File::localParent.name)
+                    .apply { if (activityFileUids.isNotEmpty()) not().oneOf(File::uid.name, activityFileUids.toTypedArray()) }
                     .findAll().deleteAllFromRealm()
             }
         }
