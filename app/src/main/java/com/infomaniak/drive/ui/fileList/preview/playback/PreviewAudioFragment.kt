@@ -30,7 +30,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.infomaniak.core.ui.view.utils.SnackbarUtils
 import com.infomaniak.drive.R
-import com.infomaniak.drive.databinding.FragmentPreviewPlaybackBinding
+import com.infomaniak.drive.databinding.FragmentPreviewAudioBinding
 import com.infomaniak.drive.extensions.enableEdgeToEdge
 import com.infomaniak.drive.ui.BasePreviewSliderFragment
 import com.infomaniak.drive.ui.BasePreviewSliderFragment.Companion.openWithClicked
@@ -46,11 +46,11 @@ import com.infomaniak.drive.utils.IOFile
 import com.infomaniak.drive.utils.shouldExcludeFromRecents
 
 @UnstableApi
-open class PreviewPlaybackFragment : PreviewFragment() {
+open class PreviewAudioFragment : PreviewFragment() {
 
     private val isPublicShared by lazy { navigationArgs?.isPublicShared == true }
 
-    private var _binding: FragmentPreviewPlaybackBinding? = null
+    private var _binding: FragmentPreviewAudioBinding? = null
     private val binding get() = _binding!! // This property is only valid between onCreateView and onDestroyView
 
     private val flagKeepScreenOn by lazy { WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON }
@@ -101,7 +101,7 @@ open class PreviewPlaybackFragment : PreviewFragment() {
     private val mainExecutor by lazy { ContextCompat.getMainExecutor(requireContext()) }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
-        return FragmentPreviewPlaybackBinding.inflate(inflater, container, false).also { _binding = it }.root
+        return FragmentPreviewAudioBinding.inflate(inflater, container, false).also { _binding = it }.root
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) = with(binding) {

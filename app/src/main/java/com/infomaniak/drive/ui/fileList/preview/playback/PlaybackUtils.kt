@@ -206,9 +206,9 @@ object PlaybackUtils {
 
     private fun getMediaSessionCallback() = object : MediaSession.Callback {
 
-        // When the user returns from the PreviewPlaybackFragment, we want to stop
+        // When the user returns from the PreviewAudioFragment, we want to stop
         // the service because it does not make sense to have the media notification
-        // when the user willingly quits the PreviewPlaybackFragment.
+        // when the user willingly quits the PreviewAudioFragment.
         override fun onDisconnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
             super.onDisconnected(session, controller)
             onServiceDisconnect?.invoke()
