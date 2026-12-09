@@ -29,7 +29,7 @@ import androidx.lifecycle.distinctUntilChanged
 import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.infomaniak.core.legacy.utils.safeNavigate
+import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.core.legacy.utils.setPagination
 import com.infomaniak.drive.R
 import com.infomaniak.drive.databinding.FragmentHomeActivitiesBinding
@@ -100,7 +100,7 @@ class HomeActivitiesFragment : Fragment() {
 
             lastActivitiesAdapter.apply {
                 onMoreFilesClicked = { fileActivity, validPreviewFiles ->
-                    parentFragment?.safeNavigate(
+                    parentFragment?.safelyNavigate(
                         HomeFragmentDirections.actionHomeFragmentToActivityFilesFragment(
                             fileIdList = validPreviewFiles.map { file -> file.id }.toIntArray(),
                             activityUser = fileActivity.user,

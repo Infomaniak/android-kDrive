@@ -20,7 +20,8 @@ package com.infomaniak.drive.data.models
 import android.os.Parcelable
 import com.infomaniak.core.auth.firstOrEmpty
 import com.infomaniak.core.auth.models.user.User
-import com.infomaniak.core.legacy.utils.Utils.enumValueOfOrNull
+import com.infomaniak.core.common.utils.ApiEnum
+import com.infomaniak.core.common.utils.apiEnumValueOfOrNull
 import com.infomaniak.drive.data.models.drive.Drive
 import io.realm.RealmObject
 import io.realm.annotations.PrimaryKey
@@ -42,7 +43,7 @@ open class DriveUser(
     override var right: String = "",
 ) : RealmObject(), Parcelable, Shareable {
 
-    val role get() = enumValueOfOrNull<Role>(_role)
+    val role get() = apiEnumValueOfOrNull<Role>(_role)
 
     override val isExternalUser
         get() = role == Role.EXTERNAL
@@ -64,17 +65,17 @@ open class DriveUser(
      * Role for [DriveUser] or Role of the current user in [Drive]
      */
     @Serializable
-    enum class Role {
+    enum class Role(override val apiValue: String) : ApiEnum {
         @SerialName("admin")
-        ADMIN,
+        ADMIN("admin"),
 
         @SerialName("user")
-        USER,
+        USER("user"),
 
         @SerialName("external")
-        EXTERNAL,
+        EXTERNAL("external"),
 
         /** Only for [Drive], the current user has no role */
-        NONE,
+        NONE("none"),
     }
 }

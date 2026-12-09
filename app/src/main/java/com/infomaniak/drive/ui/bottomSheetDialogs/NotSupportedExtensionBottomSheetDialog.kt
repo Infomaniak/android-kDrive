@@ -21,11 +21,11 @@ import android.os.Bundle
 import android.view.View
 import androidx.fragment.app.activityViewModels
 import androidx.navigation.fragment.navArgs
-import com.infomaniak.core.legacy.utils.toPx
 import com.infomaniak.core.network.models.ApiResponseStatus
 import com.infomaniak.core.network.utils.ApiErrorCode.Companion.translateError
 import com.infomaniak.core.ui.view.extension.initProgress
 import com.infomaniak.core.ui.view.extension.showProgressCatching
+import com.infomaniak.core.ui.view.utils.toPx
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.cache.FileController
 import com.infomaniak.drive.data.models.UserDrive
@@ -49,8 +49,8 @@ class NotSupportedExtensionBottomSheetDialog : InformationBottomSheetDialog() {
             description.text = getString(R.string.notSupportedExtensionDescription, currentFile.name)
 
             illu.apply {
-                layoutParams.height = 50.toPx()
-                layoutParams.width = 50.toPx()
+                layoutParams.height = 50.toPx(this)
+                layoutParams.width = 50.toPx(this)
                 setImageResource(R.drawable.ic_info)
             }
 

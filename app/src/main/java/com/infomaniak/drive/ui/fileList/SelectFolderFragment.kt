@@ -23,7 +23,7 @@ import androidx.activity.addCallback
 import androidx.fragment.app.activityViewModels
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
-import com.infomaniak.core.legacy.utils.safeNavigate
+import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.core.ui.view.utils.SnackbarUtils.showSnackbar
 import com.infomaniak.drive.MatomoDrive.MatomoName
 import com.infomaniak.drive.MatomoDrive.trackNewElementEvent
@@ -57,7 +57,7 @@ class SelectFolderFragment : FileListFragment() {
                 if (FileController.getFileByUidOrId(folderId, userDrive)?.rights?.canCreateDirectory == true) {
                     selectFolderActivity?.hideSaveButton()
                     trackNewElementEvent(MatomoName.CreateFolderOnTheFly)
-                    safeNavigate(
+                    safelyNavigate(
                         SelectFolderFragmentDirections.actionSelectFolderFragmentToNewFolderFragment(
                             parentFolderId = folderId,
                             userDrive = userDrive,
@@ -80,7 +80,7 @@ class SelectFolderFragment : FileListFragment() {
             onFileClicked = { file ->
                 if (file.isFolder() && !file.isDisabled()) {
                     fileListViewModel.cancelDownloadFiles()
-                    safeNavigate(
+                    safelyNavigate(
                         SelectFolderFragmentDirections.fileListFragmentToFileListFragment(
                             folderId = file.id,
                             folderName = file.name,

@@ -29,7 +29,6 @@ import androidx.core.view.isVisible
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.navGraphViewModels
 import com.infomaniak.core.fragmentnavigation.safelyNavigate
-import com.infomaniak.core.legacy.utils.safeNavigate
 import com.infomaniak.core.legacy.utils.setPagination
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.models.File
@@ -190,7 +189,7 @@ class SearchFragment : FileListFragment() {
             onFileClicked = { file ->
                 if (file.isFolder()) {
                     searchViewModel.cancelDownloadFiles()
-                    safeNavigate(
+                    safelyNavigate(
                         SearchFragmentDirections.actionSearchFragmentToFileListFragment(
                             folderId = file.id,
                             folderName = file.name,

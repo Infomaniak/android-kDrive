@@ -22,7 +22,7 @@ import android.view.View
 import androidx.core.view.isGone
 import androidx.navigation.fragment.navArgs
 import com.infomaniak.core.legacy.utils.UtilsUi.openUrl
-import com.infomaniak.core.legacy.utils.toPx
+import com.infomaniak.core.ui.view.utils.toPx
 import com.infomaniak.drive.KDRIVE_WEBAPP
 import com.infomaniak.drive.R
 
@@ -34,8 +34,8 @@ class DriveMaintenanceBottomSheetDialog : InformationBottomSheetDialog() {
         super.onViewCreated(view, savedInstanceState)
 
         illu.apply {
-            layoutParams.height = 70.toPx()
-            layoutParams.width = 70.toPx()
+            layoutParams.height = 70.toPx(this)
+            layoutParams.width = 70.toPx(this)
             setImageResource(R.drawable.ic_maintenance)
         }
 

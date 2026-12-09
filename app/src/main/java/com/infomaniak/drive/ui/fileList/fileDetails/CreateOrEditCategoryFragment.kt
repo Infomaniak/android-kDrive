@@ -31,12 +31,12 @@ import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
 import androidx.recyclerview.widget.GridLayoutManager
 import com.infomaniak.core.legacy.utils.safeBinding
-import com.infomaniak.core.legacy.utils.toDp
 import com.infomaniak.core.network.utils.ApiErrorCode.Companion.translateError
 import com.infomaniak.core.ui.view.extension.hideProgressCatching
 import com.infomaniak.core.ui.view.extension.initProgress
 import com.infomaniak.core.ui.view.extension.showProgressCatching
 import com.infomaniak.core.ui.view.utils.SnackbarUtils
+import com.infomaniak.core.ui.view.utils.toDp
 import com.infomaniak.drive.MatomoDrive.MatomoName
 import com.infomaniak.drive.MatomoDrive.trackCategoriesEvent
 import com.infomaniak.drive.R
@@ -127,8 +127,8 @@ class CreateOrEditCategoryFragment : Fragment() {
     private fun getNumColorsColumns(): Int {
         val minNumberOfColumns = 1
         val screenWidth = requireActivity().getScreenSizeInDp().x
-        val margins = resources.getDimensionPixelSize(R.dimen.marginStandardSmall).toDp() * 2
-        val expectedItemSize = resources.getDimensionPixelSize(R.dimen.coloredChipSize).toDp()
+        val margins = resources.getDimensionPixelSize(R.dimen.marginStandardSmall).toDp(requireContext()) * 2
+        val expectedItemSize = resources.getDimensionPixelSize(R.dimen.coloredChipSize).toDp(requireContext())
 
         return max(minNumberOfColumns, (screenWidth - margins) / expectedItemSize)
     }

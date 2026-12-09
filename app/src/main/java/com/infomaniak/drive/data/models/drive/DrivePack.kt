@@ -17,7 +17,8 @@
  */
 package com.infomaniak.drive.data.models.drive
 
-import com.infomaniak.core.legacy.utils.Utils.enumValueOfOrNull
+import com.infomaniak.core.common.utils.ApiEnum
+import com.infomaniak.core.common.utils.apiEnumValueOfOrNull
 import io.realm.RealmObject
 import io.realm.annotations.RealmClass
 import kotlinx.serialization.SerialName
@@ -35,18 +36,18 @@ open class DrivePack(
     val capabilities: DrivePackCapabilities
         get() = _capabilities ?: DrivePackCapabilities()
 
-    val type: DrivePackType? get() = enumValueOfOrNull<DrivePackType>(name.uppercase())
+    val type: DrivePackType? get() = apiEnumValueOfOrNull<DrivePackType>(name)
 
-    enum class DrivePackType {
-        FREE, // Old offer pack, now replaced by [KSuite.Perso.Free]
-        SOLO, // Old offer pack, now replaced by [KSuite.Perso.Plus]
-        TEAM, // Old offer pack, will hopefully be replaced someday
-        PRO, // Old offer pack, will hopefully be replaced someday
-        MY_KSUITE, // [KSuite.Perso.Free]
-        MY_KSUITE_PLUS, // [KSuite.Perso.Plus]
-        KSUITE_ESSENTIAL, // [KSuite.Pro.Free]
-        KSUITE_STANDARD, // [KSuite.Pro.Standard]
-        KSUITE_PRO, // [KSuite.Pro.Business]
-        KSUITE_ENTREPRISE, // [KSuite.Pro.Enterprise]
+    enum class DrivePackType(override val apiValue: String) : ApiEnum {
+        FREE("free"), // Old offer pack, now replaced by [KSuite.Perso.Free]
+        SOLO("solo"), // Old offer pack, now replaced by [KSuite.Perso.Plus]
+        TEAM("team"), // Old offer pack, will hopefully be replaced someday
+        PRO("pro"), // Old offer pack, will hopefully be replaced someday
+        MY_KSUITE("my_ksuite"), // [KSuite.Perso.Free]
+        MY_KSUITE_PLUS("my_ksuite_plus"), // [KSuite.Perso.Plus]
+        KSUITE_ESSENTIAL("ksuite_essential"), // [KSuite.Pro.Free]
+        KSUITE_STANDARD("ksuite_standard"), // [KSuite.Pro.Standard]
+        KSUITE_PRO("ksuite_pro"), // [KSuite.Pro.Business]
+        KSUITE_ENTREPRISE("ksuite_entreprise"), // [KSuite.Pro.Enterprise]
     }
 }

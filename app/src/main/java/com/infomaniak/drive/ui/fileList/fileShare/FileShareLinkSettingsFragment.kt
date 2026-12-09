@@ -27,10 +27,10 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
+import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.core.legacy.utils.context
 import com.infomaniak.core.legacy.utils.getBackNavigationResult
 import com.infomaniak.core.legacy.utils.safeBinding
-import com.infomaniak.core.legacy.utils.safeNavigate
 import com.infomaniak.core.common.utils.day
 import com.infomaniak.core.common.utils.endOfTheDay
 import com.infomaniak.core.common.utils.hours
@@ -207,7 +207,7 @@ class FileShareLinkSettingsFragment : Fragment() {
             val permissionsGroup =
                 if (navigationArgs.isFolder) SelectPermissionBottomSheetDialog.PermissionsGroup.SHARE_LINK_FOLDER_OFFICE
                 else SelectPermissionBottomSheetDialog.PermissionsGroup.SHARE_LINK_FILE_OFFICE
-            safeNavigate(
+            safelyNavigate(
                 FileShareLinkSettingsFragmentDirections.actionFileShareLinkSettingsFragmentToSelectPermissionBottomSheetDialog(
                     currentPermission = officePermission,
                     currentFileId = navigationArgs.fileId,

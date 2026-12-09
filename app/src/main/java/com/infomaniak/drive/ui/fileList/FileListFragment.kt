@@ -229,7 +229,7 @@ open class FileListFragment : MultiSelectFragment(
         }
 
         dropboxViewModel.createDropBoxSuccess.observe(viewLifecycleOwner) { dropBox ->
-            safeNavigate(
+            safelyNavigate(
                 FileListFragmentDirections.actionFileListFragmentToDropBoxResultBottomSheetDialog(
                     url = dropBox.url,
                     name = dropBox.name
@@ -251,7 +251,7 @@ open class FileListFragment : MultiSelectFragment(
                 when (menuItem.itemId) {
                     R.id.searchItem -> {
                         ShortcutManagerCompat.reportShortcutUsed(requireContext(), Shortcuts.SEARCH.id)
-                        safeNavigate(FileListFragmentDirections.actionFileListFragmentToSearchFragment())
+                        safelyNavigate(FileListFragmentDirections.actionFileListFragmentToSearchFragment())
                     }
                     R.id.restartItem -> onRestartItemsClicked()
                     R.id.closeItem -> onCloseItemsClicked()

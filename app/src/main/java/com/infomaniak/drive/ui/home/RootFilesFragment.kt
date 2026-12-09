@@ -30,7 +30,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavDirections
 import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.core.legacy.utils.safeBinding
-import com.infomaniak.core.legacy.utils.safeNavigate
 import com.infomaniak.core.ui.view.extension.setMargins
 import com.infomaniak.drive.BuildConfig.DEBUG
 import com.infomaniak.drive.R
@@ -91,7 +90,7 @@ class RootFilesFragment : BaseRootFolderFragment() {
         toolbar.setOnMenuItemClickListener { menuItem ->
             if (menuItem.itemId == R.id.searchItem) {
                 ShortcutManagerCompat.reportShortcutUsed(requireContext(), Shortcuts.SEARCH.id)
-                safeNavigate(RootFilesFragmentDirections.actionFilesFragmentToSearchFragment())
+                safelyNavigate(RootFilesFragmentDirections.actionFilesFragmentToSearchFragment())
                 true
             } else {
                 false
@@ -191,18 +190,18 @@ class RootFilesFragment : BaseRootFolderFragment() {
                 null -> Unit // Stay here (at the root)
                 CommonFolders -> {
                     hasFolderToOpenBeenSet.join()
-                    commonFolderToOpen?.let { safeNavigate(fileListDirections(it)) }
+                    commonFolderToOpen?.let { safelyNavigate(fileListDirections(it)) }
                 }
                 PersonalFolder -> {
                     hasFolderToOpenBeenSet.join()
-                    personalFolderToOpen?.let { safeNavigate(fileListDirections(it)) }
+                    personalFolderToOpen?.let { safelyNavigate(fileListDirections(it)) }
                 }
-                Favorites -> safeNavigate(actionFilesFragmentToFavoritesFragment(UserDrive()))
-                RecentChanges -> safeNavigate(actionFilesFragmentToRecentChangesFragment())
-                SharedWithMe -> safeNavigate(actionFilesFragmentToSharedWithMeFragment(UserDrive()))
-                MyShares -> safeNavigate(actionFilesFragmentToMySharesFragment(UserDrive()))
-                Offline -> safeNavigate(RootFilesFragmentDirections.actionFilesFragmentToOfflineFileFragment())
-                Trash -> safeNavigate(actionFilesFragmentToTrashFragment())
+                Favorites -> safelyNavigate(actionFilesFragmentToFavoritesFragment(UserDrive()))
+                RecentChanges -> safelyNavigate(actionFilesFragmentToRecentChangesFragment())
+                SharedWithMe -> safelyNavigate(actionFilesFragmentToSharedWithMeFragment(UserDrive()))
+                MyShares -> safelyNavigate(actionFilesFragmentToMySharesFragment(UserDrive()))
+                Offline -> safelyNavigate(RootFilesFragmentDirections.actionFilesFragmentToOfflineFileFragment())
+                Trash -> safelyNavigate(actionFilesFragmentToTrashFragment())
             }
         }
     }

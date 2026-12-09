@@ -28,8 +28,8 @@ import androidx.lifecycle.LiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.liveData
 import androidx.navigation.fragment.navArgs
+import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.core.legacy.utils.safeBinding
-import com.infomaniak.core.legacy.utils.safeNavigate
 import com.infomaniak.core.legacy.utils.setBackNavigationResult
 import com.infomaniak.core.network.models.ApiResponse
 import com.infomaniak.core.network.models.ApiResponseStatus
@@ -64,7 +64,7 @@ class CategoryInfoActionsBottomSheetDialog : EdgeToEdgeBottomSheetDialog() {
         binding.categoryTitle.text = categoryName
         handleRights()
         binding.editCategory.setOnClickListener {
-            safeNavigate(
+            safelyNavigate(
                 CategoryInfoActionsBottomSheetDialogDirections.actionCategoryInfoActionsBottomSheetDialogToCreateOrEditCategoryFragment(
                     filesIds = filesIds,
                     categoryIsPredefined = categoryIsPredefined,

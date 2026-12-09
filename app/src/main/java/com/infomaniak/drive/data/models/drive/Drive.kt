@@ -17,8 +17,8 @@
  */
 package com.infomaniak.drive.data.models.drive
 
+import com.infomaniak.core.common.utils.apiEnumValueOfOrNull
 import com.infomaniak.core.ksuite.data.KSuite
-import com.infomaniak.core.legacy.utils.Utils.enumValueOfOrNull
 import com.infomaniak.drive.data.models.DriveUser
 import com.infomaniak.drive.data.models.drive.DrivePack.DrivePackType
 import com.infomaniak.drive.data.models.drive.MaintenanceType.MaintenanceTypeValue
@@ -114,7 +114,7 @@ open class Drive(
         get() = _quotas ?: DriveQuotas()
 
     val role: DriveUser.Role?
-        get() = enumValueOfOrNull<DriveUser.Role>(_role)
+        get() = apiEnumValueOfOrNull<DriveUser.Role>(_role)
 
     //region KSuite
     inline val isKSuitePersoFree get() = kSuite is KSuite.Perso.Free
