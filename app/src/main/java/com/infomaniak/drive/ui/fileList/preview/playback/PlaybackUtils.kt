@@ -218,6 +218,9 @@ object PlaybackUtils {
     private fun Context.getRenderersFactory(): RenderersFactory {
         return DefaultRenderersFactory(this)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+            // Fall back to another decoder (e.g. software) when the preferred hardware one fails to initialize,
+            // which happens on some devices with videos exceeding their capabilities (e.g. 1080p 240fps HEVC).
+            .setEnableDecoderFallback(true)
     }
 
     private fun Context.getTrackSelector(): DefaultTrackSelector {
