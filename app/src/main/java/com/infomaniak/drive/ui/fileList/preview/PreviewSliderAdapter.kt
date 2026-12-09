@@ -47,7 +47,8 @@ class PreviewSliderAdapter(
 
         return when (file.getFileType()) {
             ExtensionType.IMAGE -> PreviewPictureFragment()
-            ExtensionType.VIDEO, ExtensionType.AUDIO -> PreviewPlaybackFragment()
+            ExtensionType.VIDEO -> PreviewVideoFragment()
+            ExtensionType.AUDIO -> PreviewPlaybackFragment()
             ExtensionType.PDF -> PreviewPDFFragment()
             else -> if (file.isOnlyOfficePreview()) PreviewPDFFragment() else PreviewOtherFragment()
         }.apply { arguments = args }
