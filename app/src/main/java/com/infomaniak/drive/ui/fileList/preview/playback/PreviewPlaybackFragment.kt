@@ -215,6 +215,9 @@ open class PreviewPlaybackFragment : PreviewFragment() {
 
     override fun onPause() {
         persistCurrentPlaybackPosition()
+        // Release the video decoder so VideoActivity can use it: some devices can't run two hardware decoders
+        // at once for demanding videos (e.g. 1080p 240fps HEVC on Pixel 5). It's prepared again in onResume.
+        if (file.isVideo()) exoPlayer.stop()
         super.onPause()
     }
 
