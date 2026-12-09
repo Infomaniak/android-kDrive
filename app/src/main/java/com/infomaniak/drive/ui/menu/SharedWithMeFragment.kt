@@ -26,7 +26,6 @@ import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.infomaniak.core.fragmentnavigation.safelyNavigate
-import com.infomaniak.core.legacy.utils.safeNavigate
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.cache.DriveInfosController
 import com.infomaniak.drive.data.cache.FileController
@@ -163,7 +162,7 @@ class SharedWithMeFragment : FileSubTypeListFragment() {
     }
 
     private fun File.openSharedWithMeFolder() {
-        safeNavigate(
+        safelyNavigate(
             SharedWithMeFragmentDirections.actionSharedWithMeFragmentSelf(
                 folderId = id,
                 folderName = name,

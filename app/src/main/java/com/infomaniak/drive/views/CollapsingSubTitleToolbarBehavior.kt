@@ -31,7 +31,7 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.Insets
 import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.appbar.MaterialToolbar
-import com.infomaniak.core.legacy.utils.toPx
+import com.infomaniak.core.ui.view.utils.toPx
 import com.infomaniak.drive.R
 import kotlin.math.abs
 
@@ -42,7 +42,7 @@ class CollapsingSubTitleToolbarBehavior @JvmOverloads constructor(
     private val collapsedTitleColor = ContextCompat.getColor(context, R.color.title)
     private val collapsedSubTitleColor = ContextCompat.getColor(context, R.color.secondaryText)
     private val collapsedTitleFont = ResourcesCompat.getFont(context, R.font.suisseintl_medium)
-    private val collapsedTitleMarginStart = 34.toPx()
+    private val collapsedTitleMarginStart = 34.toPx(context)
     private val collapsedTitleSize = context.resources.getDimensionPixelSize(R.dimen.h3).toFloat()
     private var expandedTitleColor = Color.WHITE
     private var expandedSubTitleColor = Color.WHITE

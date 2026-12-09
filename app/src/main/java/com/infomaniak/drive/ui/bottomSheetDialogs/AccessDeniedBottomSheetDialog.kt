@@ -27,7 +27,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.liveData
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
-import com.infomaniak.core.legacy.utils.safeNavigate
+import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.core.network.models.ApiResponse
 import com.infomaniak.core.network.utils.ApiErrorCode.Companion.translateError
 import com.infomaniak.core.ui.view.extension.hideProgressCatching
@@ -92,7 +92,7 @@ class AccessDeniedBottomSheetDialog : InformationBottomSheetDialog() {
     }
 
     private fun navigateToTargetFolder() {
-        safeNavigate(
+        safelyNavigate(
             AccessDeniedBottomSheetDialogDirections.actionAccessDeniedBottomSheetFragmentToFileListFragment(
                 folderId = navigationArgs.folderId,
                 folderName = navigationArgs.folderName

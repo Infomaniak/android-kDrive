@@ -22,8 +22,8 @@ import android.net.Uri
 import android.os.Parcelable
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
+import com.infomaniak.core.filetypes.FileType
 import com.infomaniak.core.legacy.utils.contains
-import com.infomaniak.core.legacy.utils.guessMimeType
 import com.infomaniak.core.sentry.SentryLog
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.cache.DriveInfosController
@@ -337,7 +337,7 @@ open class File(
 
     fun getWorkerTag() = "${id}_$driveId"
 
-    fun getMimeType(): String = name.guessMimeType()
+    fun getMimeType(): String = FileType.guessMimeTypeFromFileName(name) ?: "*/*"
 
     enum class Type(val value: String) {
         FILE("file"),

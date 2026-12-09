@@ -44,7 +44,6 @@ import com.infomaniak.core.legacy.utils.UtilsUi.openUrl
 import com.infomaniak.core.legacy.utils.getBackNavigationResult
 import com.infomaniak.core.legacy.utils.openAppNotificationSettings
 import com.infomaniak.core.legacy.utils.safeBinding
-import com.infomaniak.core.legacy.utils.safeNavigate
 import com.infomaniak.core.network.AUTOLOG_URL
 import com.infomaniak.core.network.ApiEnvironment
 import com.infomaniak.core.network.TERMINATE_ACCOUNT_URL
@@ -170,7 +169,7 @@ class SettingsFragment : Fragment() {
     private fun openMyKSuiteDashboard(myKSuiteData: MyKSuiteData) {
         val user = AccountUtils.currentUser ?: return
         val data = getDashboardData(myKSuiteData, user)
-        safeNavigate(directions = SettingsFragmentDirections.actionSettingsFragmentToMyKSuiteDashboardFragment(data))
+        safelyNavigate(directions = SettingsFragmentDirections.actionSettingsFragmentToMyKSuiteDashboardFragment(data))
     }
 
     private fun openThemeSettings() {

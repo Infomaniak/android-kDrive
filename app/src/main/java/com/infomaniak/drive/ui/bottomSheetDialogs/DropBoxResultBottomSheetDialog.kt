@@ -22,7 +22,7 @@ import android.view.View
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.navigation.fragment.navArgs
-import com.infomaniak.core.legacy.utils.toPx
+import com.infomaniak.core.ui.view.utils.toPx
 import com.infomaniak.drive.R
 
 class DropBoxResultBottomSheetDialog : InformationBottomSheetDialog() {
@@ -34,8 +34,8 @@ class DropBoxResultBottomSheetDialog : InformationBottomSheetDialog() {
         title.text = getString(R.string.dropBoxResultTitle, arguments.name)
         description.setText(R.string.dropBoxResultDescription)
 
-        illu.layoutParams.height = 80.toPx()
-        illu.layoutParams.width = 80.toPx()
+        illu.layoutParams.height = 80.toPx(illu)
+        illu.layoutParams.width = 80.toPx(illu)
         illu.setImageResource(R.drawable.ic_folder_dropbox)
 
         urlDisplay.isVisible = true

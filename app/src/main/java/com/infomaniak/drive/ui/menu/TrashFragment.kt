@@ -26,7 +26,6 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.google.android.material.button.MaterialButton
 import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.core.legacy.utils.getBackNavigationResult
-import com.infomaniak.core.legacy.utils.safeNavigate
 import com.infomaniak.core.network.utils.ApiErrorCode.Companion.translateError
 import com.infomaniak.drive.MatomoDrive.MatomoName
 import com.infomaniak.drive.MatomoDrive.trackTrashEvent
@@ -60,7 +59,7 @@ class TrashFragment : FileSubTypeListFragment() {
 
         navigationArgs.subfolderId.takeIf { it != -1 }?.let {
             // TODO Load the subfolder
-            //safeNavigate(TrashFragmentDirections.actionTrashFragmentSelf(it, "FOLDERNAME"))
+            //safelyNavigate(TrashFragmentDirections.actionTrashFragmentSelf(it, "FOLDERNAME"))
         }
     }
 
@@ -101,7 +100,7 @@ class TrashFragment : FileSubTypeListFragment() {
             onFileClicked = { file ->
                 trashViewModel.cancelTrashFileJob()
                 if (file.isFolder()) {
-                    safeNavigate(TrashFragmentDirections.actionTrashFragmentSelf(file.id, file.name))
+                    safelyNavigate(TrashFragmentDirections.actionTrashFragmentSelf(file.id, file.name))
                 } else {
                     showTrashedFileActions(file)
                 }

@@ -23,8 +23,8 @@ import android.view.LayoutInflater
 import android.widget.FrameLayout
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
-import com.infomaniak.core.legacy.utils.toPx
 import com.infomaniak.core.ui.view.extension.getAttributes
+import com.infomaniak.core.ui.view.utils.toPx
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.models.File
 import com.infomaniak.drive.databinding.ViewProgressLayoutBinding
@@ -40,7 +40,7 @@ class ProgressLayoutView @JvmOverloads constructor(
     init {
         with(binding) {
             attrs?.getAttributes(context, R.styleable.ProgressLayoutView) {
-                val indicatorSize = getDimensionPixelSize(R.styleable.ProgressLayoutView_progressLayoutIndicatorSize, 12.toPx())
+                val indicatorSize = getDimensionPixelSize(R.styleable.ProgressLayoutView_progressLayoutIndicatorSize, 12.toPx(context))
                 fileOffline.layoutParams = LayoutParams(indicatorSize, indicatorSize)
                 fileOfflineProgression.indicatorSize = indicatorSize
             }

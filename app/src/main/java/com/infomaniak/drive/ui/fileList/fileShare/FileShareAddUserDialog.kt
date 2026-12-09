@@ -38,10 +38,10 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.infomaniak.core.coil.ImageLoaderProvider.simpleImageLoader
 import com.infomaniak.core.coil.generateInitialsAvatarDrawable
 import com.infomaniak.core.coil.getBackgroundColorBasedOnId
+import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.core.legacy.utils.Utils.getDefaultAcceptedLanguage
 import com.infomaniak.core.legacy.utils.getBackNavigationResult
 import com.infomaniak.core.legacy.utils.safeBinding
-import com.infomaniak.core.legacy.utils.safeNavigate
 import com.infomaniak.core.legacy.utils.setBackNavigationResult
 import com.infomaniak.core.network.utils.ApiErrorCode.Companion.translateError
 import com.infomaniak.core.ui.view.extension.hideProgressCatching
@@ -115,7 +115,7 @@ class FileShareAddUserDialog : FullScreenBottomSheetDialog() {
 
         addToSharedElementList(navigationArgs.sharedItem)
         filePermissions.setOnClickListener {
-            safeNavigate(
+            safelyNavigate(
                 FileShareAddUserDialogDirections.actionFileShareAddUserDialogToSelectPermissionBottomSheetDialog(
                     currentPermission = selectedPermission,
                     permissionsGroup = SelectPermissionBottomSheetDialog.PermissionsGroup.FILE_SHARE_UPDATE

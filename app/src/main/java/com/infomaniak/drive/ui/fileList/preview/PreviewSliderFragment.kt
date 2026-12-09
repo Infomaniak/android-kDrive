@@ -30,8 +30,8 @@ import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
 import androidx.navigation.navGraphViewModels
 import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.core.legacy.utils.getBackNavigationResult
-import com.infomaniak.core.legacy.utils.safeNavigate
 import com.infomaniak.core.legacy.utils.whenResultIsOk
 import com.infomaniak.core.ui.showToast
 import com.infomaniak.core.ui.view.utils.SnackbarUtils.showSnackbar
@@ -169,7 +169,7 @@ class PreviewSliderFragment : BasePreviewSliderFragment(), FileInfoActionsView.O
 
     override fun displayInfoClicked() {
         currentFile.apply {
-            safeNavigate(
+            safelyNavigate(
                 PreviewSliderFragmentDirections.actionPreviewSliderFragmentToFileDetailsFragment(
                     fileId = id,
                     userDrive = userDrive,
@@ -179,7 +179,7 @@ class PreviewSliderFragment : BasePreviewSliderFragment(), FileInfoActionsView.O
     }
 
     override fun fileRightsClicked() {
-        safeNavigate(PreviewSliderFragmentDirections.actionPreviewSliderFragmentToFileShareDetailsFragment(currentFile.id))
+        safelyNavigate(PreviewSliderFragmentDirections.actionPreviewSliderFragmentToFileShareDetailsFragment(currentFile.id))
     }
 
     override fun goToFolder() {
@@ -272,7 +272,7 @@ class PreviewSliderFragment : BasePreviewSliderFragment(), FileInfoActionsView.O
     }
 
     override fun manageCategoriesClicked(fileId: Int) {
-        safeNavigate(
+        safelyNavigate(
             PreviewSliderFragmentDirections.actionPreviewSliderFragmentToSelectCategoriesFragment(
                 filesIds = intArrayOf(fileId),
                 categoriesUsageMode = CategoriesUsageMode.MANAGED_CATEGORIES,
@@ -341,7 +341,7 @@ class PreviewSliderFragment : BasePreviewSliderFragment(), FileInfoActionsView.O
 
     override fun openWith() {
         context?.openWith(ownerFragment = this, currentFile = currentFile, userDrive = userDrive) {
-            safeNavigate(
+            safelyNavigate(
                 PreviewSliderFragmentDirections.actionPreviewSliderFragmentToDownloadProgressDialog(
                     fileId = currentFile.id,
                     fileName = currentFile.name,
@@ -387,7 +387,7 @@ class PreviewSliderFragment : BasePreviewSliderFragment(), FileInfoActionsView.O
             context = requireContext(),
             onDefaultCase = {
                 requireContext().printPdf {
-                    safeNavigate(
+                    safelyNavigate(
                         PreviewSliderFragmentDirections.actionPreviewSliderFragmentToDownloadProgressDialog(
                             fileId = currentFile.id,
                             fileName = currentFile.name,

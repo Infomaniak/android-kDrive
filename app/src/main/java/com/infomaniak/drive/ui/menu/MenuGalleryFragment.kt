@@ -26,10 +26,10 @@ import androidx.core.view.marginBottom
 import androidx.core.view.marginTop
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
+import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.core.legacy.utils.getBackNavigationResult
 import com.infomaniak.core.legacy.utils.safeBinding
-import com.infomaniak.core.legacy.utils.safeNavigate
-import com.infomaniak.core.legacy.utils.toPx
+import com.infomaniak.core.ui.view.utils.toPx
 import com.infomaniak.drive.R
 import com.infomaniak.drive.databinding.FragmentMenuGalleryBinding
 import com.infomaniak.drive.databinding.MultiSelectLayoutBinding
@@ -72,7 +72,7 @@ class MenuGalleryFragment : Fragment() {
 
         toolbar.setOnMenuItemClickListener { menuItem ->
             if (menuItem.itemId == R.id.selectGalleryPeriod) {
-                safeNavigate(
+                safelyNavigate(
                     MenuGalleryFragmentDirections.actionMenuGalleryFragmentToGalleryPeriodBottomSheetDialog(
                         galleryViewModel.period.value,
                     )
@@ -115,7 +115,7 @@ class MenuGalleryFragment : Fragment() {
 
     private fun adjustFastScrollBarScrollRange(galleryFragment: GalleryFragment) = with(binding) {
         val bottomNavigationOffset = with((activity as MainActivity).getBottomNavigation()) {
-            layoutParams.height + marginBottom + marginTop + 10.toPx()
+            layoutParams.height + marginBottom + marginTop + 10.toPx(this)
         }
 
         appBar.addOnOffsetChangedListener { _, verticalOffset ->

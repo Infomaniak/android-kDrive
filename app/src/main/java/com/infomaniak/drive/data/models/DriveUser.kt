@@ -20,7 +20,7 @@ package com.infomaniak.drive.data.models
 import android.os.Parcelable
 import com.infomaniak.core.auth.firstOrEmpty
 import com.infomaniak.core.auth.models.user.User
-import com.infomaniak.core.legacy.utils.Utils.enumValueOfOrNull
+import com.infomaniak.core.common.utils.enumValueOfOrNull
 import com.infomaniak.drive.data.models.drive.Drive
 import io.realm.RealmObject
 import io.realm.annotations.PrimaryKey
@@ -42,7 +42,7 @@ open class DriveUser(
     override var right: String = "",
 ) : RealmObject(), Parcelable, Shareable {
 
-    val role get() = enumValueOfOrNull<Role>(_role)
+    val role get() = enumValueOfOrNull<Role>(_role.uppercase())
 
     override val isExternalUser
         get() = role == Role.EXTERNAL

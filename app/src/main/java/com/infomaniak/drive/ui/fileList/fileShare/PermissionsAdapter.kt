@@ -30,7 +30,7 @@ import com.google.android.material.shape.ShapeAppearanceModel
 import com.infomaniak.core.auth.models.user.User
 import com.infomaniak.core.coil.loadAvatar
 import com.infomaniak.core.legacy.utils.context
-import com.infomaniak.core.legacy.utils.toPx
+import com.infomaniak.core.ui.view.utils.toPx
 import com.infomaniak.drive.data.models.File.FolderPermission
 import com.infomaniak.drive.data.models.Permission
 import com.infomaniak.drive.data.models.Shareable.ShareablePermission
@@ -167,7 +167,7 @@ class PermissionsAdapter(
     }
 
     private fun MaterialCardView.setupSelection(enabled: Boolean) {
-        strokeWidth = if (enabled) 2.toPx() else 0
+        strokeWidth = if (enabled) 2.toPx(this) else 0
         invalidate()
     }
 

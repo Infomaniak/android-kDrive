@@ -40,12 +40,12 @@ import com.google.android.material.textfield.TextInputEditText
 import com.infomaniak.core.applock.AppLockManager
 import com.infomaniak.core.applock.view.AppLockViewActivity
 import com.infomaniak.core.common.extensions.isNightModeEnabled
+import com.infomaniak.core.common.extensions.parcelableArrayListExtra
 import com.infomaniak.core.common.extensions.parcelableExtra
 import com.infomaniak.core.common.utils.FORMAT_NEW_FILE
 import com.infomaniak.core.common.utils.format
 import com.infomaniak.core.file.fileNameFor
 import com.infomaniak.core.file.getFileDatesWithFallback
-import com.infomaniak.core.legacy.utils.parcelableArrayListExtra
 import com.infomaniak.core.legacy.utils.whenResultIsOk
 import com.infomaniak.core.ui.view.extension.hideProgressCatching
 import com.infomaniak.core.ui.view.extension.initProgress
@@ -421,7 +421,7 @@ class SaveExternalFilesActivity : BaseActivity() {
 
     private fun handleSendMultiple() = with(binding) {
         lifecycleScope.launch {
-            val uris = intent.parcelableArrayListExtra<Parcelable>(Intent.EXTRA_STREAM)
+            val uris = intent.extras?.parcelableArrayListExtra<Parcelable>(Intent.EXTRA_STREAM)
                 ?.filterIsInstance<Uri>()
                 ?.map { it to it.fileName() }
                 ?: emptyList()

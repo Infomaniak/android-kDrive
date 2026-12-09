@@ -35,8 +35,8 @@ import coil3.imageLoader
 import com.google.android.material.card.MaterialCardView
 import com.infomaniak.core.legacy.databinding.ItemLoadingBinding
 import com.infomaniak.core.legacy.utils.context
-import com.infomaniak.core.legacy.utils.toPx
 import com.infomaniak.core.legacy.views.LoaderAdapter.Companion.VIEW_TYPE_LOADING
+import com.infomaniak.core.ui.view.utils.toPx
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.models.AppSettings
 import com.infomaniak.drive.data.models.File
@@ -320,7 +320,7 @@ open class FileAdapter(
             if (isHomeOffline) {
                 (cardView.layoutParams as ConstraintLayout.LayoutParams).apply {
                     dimensionRatio = null
-                    height = 150.toPx()
+                    height = 150.toPx(cardView)
                 }
             }
         } else {

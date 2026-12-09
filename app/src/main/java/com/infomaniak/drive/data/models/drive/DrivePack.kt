@@ -17,7 +17,7 @@
  */
 package com.infomaniak.drive.data.models.drive
 
-import com.infomaniak.core.legacy.utils.Utils.enumValueOfOrNull
+import com.infomaniak.core.common.utils.enumValueOfOrNull
 import io.realm.RealmObject
 import io.realm.annotations.RealmClass
 import kotlinx.serialization.SerialName

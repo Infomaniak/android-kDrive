@@ -29,9 +29,9 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.core.ksuite.ui.utils.MatomoKSuite
 import com.infomaniak.core.legacy.utils.safeBinding
-import com.infomaniak.core.legacy.utils.safeNavigate
 import com.infomaniak.drive.R
 import com.infomaniak.drive.databinding.FragmentHomeBinding
 import com.infomaniak.drive.extensions.onApplyWindowInsetsListener
@@ -71,7 +71,7 @@ class HomeFragment : Fragment(), SwipeRefreshLayout.OnRefreshListener {
         toolbar.setOnMenuItemClickListener { menuItem ->
             if (menuItem.itemId == R.id.searchItem) {
                 ShortcutManagerCompat.reportShortcutUsed(requireContext(), Shortcuts.SEARCH.id)
-                safeNavigate(HomeFragmentDirections.actionHomeFragmentToSearchFragment())
+                safelyNavigate(HomeFragmentDirections.actionHomeFragmentToSearchFragment())
                 true
             } else {
                 false

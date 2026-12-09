@@ -23,7 +23,7 @@ import androidx.fragment.app.activityViewModels
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-import com.infomaniak.core.legacy.utils.safeNavigate
+import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.models.file.SpecialFolder.MyShares
 import com.infomaniak.drive.ui.fileList.SelectFolderActivity
@@ -67,7 +67,7 @@ class MySharesFragment : FileSubTypeListFragment() {
     private fun setupAdapter() {
         fileAdapter.onFileClicked = { file ->
             fileListViewModel.cancelDownloadFiles()
-            if (file.isFolder()) safeNavigate(
+            if (file.isFolder()) safelyNavigate(
                 MySharesFragmentDirections.actionMySharesFragmentSelf(
                     userDrive = navigationArgs.userDrive,
                     folderId = file.id,

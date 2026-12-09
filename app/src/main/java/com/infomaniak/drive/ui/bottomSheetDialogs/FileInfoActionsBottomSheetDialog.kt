@@ -174,7 +174,7 @@ class FileInfoActionsBottomSheetDialog : EdgeToEdgeBottomSheetDialog(), FileInfo
 
     override fun displayInfoClicked() {
         currentFile.apply {
-            safeNavigate(
+            safelyNavigate(
                 FileInfoActionsBottomSheetDialogDirections.actionFileInfoActionsBottomSheetDialogToFileDetailsFragment(
                     fileId = id,
                     userDrive = navigationArgs.userDrive,
@@ -184,7 +184,7 @@ class FileInfoActionsBottomSheetDialog : EdgeToEdgeBottomSheetDialog(), FileInfo
     }
 
     override fun fileRightsClicked() {
-        safeNavigate(
+        safelyNavigate(
             FileInfoActionsBottomSheetDialogDirections.actionFileInfoActionsBottomSheetDialogToFileShareDetailsFragment(
                 fileId = currentFile.id,
             )
@@ -198,7 +198,7 @@ class FileInfoActionsBottomSheetDialog : EdgeToEdgeBottomSheetDialog(), FileInfo
     override fun dropBoxClicked(isDropBox: Boolean, canCreateDropbox: Boolean, drive: Drive) {
         super.dropBoxClicked(isDropBox, canCreateDropbox, drive)
         if (isDropBox) {
-            safeNavigate(
+            safelyNavigate(
                 FileInfoActionsBottomSheetDialogDirections.actionFileInfoActionsBottomSheetDialogToManageDropboxFragment(
                     fileId = currentFile.id,
                     fileName = currentFile.name,
@@ -206,7 +206,7 @@ class FileInfoActionsBottomSheetDialog : EdgeToEdgeBottomSheetDialog(), FileInfo
             )
         } else {
             if (canCreateDropbox) {
-                safeNavigate(
+                safelyNavigate(
                     FileInfoActionsBottomSheetDialogDirections.actionFileInfoActionsBottomSheetDialogToConvertToDropBoxFragment(
                         fileId = currentFile.id,
                         fileName = currentFile.name,
@@ -359,7 +359,7 @@ class FileInfoActionsBottomSheetDialog : EdgeToEdgeBottomSheetDialog(), FileInfo
 
     override fun openWith() {
         context?.openWith(ownerFragment = ownerFragment, currentFile = currentFile, userDrive = navigationArgs.userDrive) {
-            safeNavigate(
+            safelyNavigate(
                 FileInfoActionsBottomSheetDialogDirections.actionFileInfoActionsBottomSheetDialogToDownloadProgressDialog(
                     fileId = currentFile.id,
                     fileName = currentFile.name,

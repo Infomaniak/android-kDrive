@@ -32,7 +32,6 @@ import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.infomaniak.core.fragmentnavigation.safelyNavigate
-import com.infomaniak.core.legacy.utils.safeNavigate
 import com.infomaniak.core.legacy.utils.whenResultIsOk
 import com.infomaniak.core.ui.view.utils.SnackbarUtils.showSnackbar
 import com.infomaniak.drive.MainApplication
@@ -327,7 +326,7 @@ class PublicShareListFragment : FileListFragment() {
         importButton.setOnClickListener {
             if (AccountUtils.currentDriveId == -1) {
                 trackPublicShareActionEvent(MatomoName.CreateAccountAd)
-                safeNavigate(PublicShareListFragmentDirections.actionPublicShareListFragmentToObtainKDriveAdBottomSheet())
+                safelyNavigate(PublicShareListFragmentDirections.actionPublicShareListFragmentToObtainKDriveAdBottomSheet())
             } else {
                 trackPublicShareActionEvent(MatomoName.BulkSaveToKDrive)
                 Intent(requireActivity(), SaveExternalFilesActivity::class.java).apply {

@@ -34,7 +34,6 @@ import androidx.navigation.fragment.navArgs
 import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.core.legacy.utils.getBackNavigationResult
 import com.infomaniak.core.legacy.utils.safeBinding
-import com.infomaniak.core.legacy.utils.safeNavigate
 import com.infomaniak.core.legacy.utils.setBackNavigationResult
 import com.infomaniak.core.network.models.ApiResponse
 import com.infomaniak.core.network.utils.ApiErrorCode.Companion.translateError
@@ -225,7 +224,7 @@ class SelectCategoriesFragment : Fragment() {
     }
 
     private fun navigateToCreateCategory() {
-        safeNavigate(
+        safelyNavigate(
             SelectCategoriesFragmentDirections.actionSelectCategoriesFragmentToCreateOrEditCategoryFragment(
                 filesIds = navigationArgs.filesIds,
                 categoryId = CreateOrEditCategoryFragment.CREATE_CATEGORY_ID,
