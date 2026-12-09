@@ -20,10 +20,14 @@ package com.infomaniak.drive.data.models
 import com.infomaniak.core.network.models.ApiResponse
 import com.infomaniak.core.network.models.ApiResponseStatus
 import com.infomaniak.drive.data.api.CursorApiResponse
+import com.infomaniak.drive.data.models.drive.Drive
 import com.infomaniak.drive.data.models.drive.DriveInfo
+import com.infomaniak.drive.data.models.drive.DrivePack
 import com.infomaniak.drive.data.models.drive.DrivePack.DrivePackType
 import com.infomaniak.drive.data.models.drive.MaintenanceType.MaintenanceTypeValue
 import com.infomaniak.drive.utils.SerializationUtils
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -45,7 +49,7 @@ class DriveAndSharingSerializationTest {
          "quota":{"dropbox":{"current":1,"max":2},"shared_link":null},
          "categories_permissions":{"can_create":true},
          "account":{"id":5,"name":"Acme","legal_entity_type":"company"},
-         "pack":{"id":1,"name":"kSuite_Pro","capabilities":{"use_dropbox":true}},
+         "pack":{"id":1,"name":"ksuite_pro","capabilities":{"use_dropbox":true}},
          "users":{"account":[1,2],"drive":[3],"internal":[4,5],"external":[]},
          "teams":{"account":[7],"drive":[]},
          "categories":[{"id":1,"name":"Blue","color":"#00F","created_at":1700000000,"is_predefined":false}],
@@ -89,6 +93,53 @@ class DriveAndSharingSerializationTest {
         assertEquals(12, info.teams.single().details.single().driveId)
         assertEquals("abc", info.ipsToken.uuid)
         assertEquals(Date(1_700_000_500_000L), info.ipsToken.validUntil)
+    }
+
+    @Test
+    fun `drive roles use API values and preserve their serialized strings`() {
+        val roles = mapOf(
+            "admin" to DriveUser.Role.ADMIN,
+            "user" to DriveUser.Role.USER,
+            "external" to DriveUser.Role.EXTERNAL,
+            "none" to DriveUser.Role.NONE,
+            "unknown_role" to null,
+        )
+        roles.forEach { (raw, expected) ->
+            val json = """{"role":"$raw"}"""
+            val user = SerializationUtils.decodeFromString<DriveUser>(json)
+            val drive = SerializationUtils.decodeFromString<Drive>(json)
+            val encodedUser = SerializationUtils.parseToJsonElement(SerializationUtils.encodeToString(user)).jsonObject
+            val encodedDrive = SerializationUtils.parseToJsonElement(SerializationUtils.encodeToString(drive)).jsonObject
+
+            assertEquals(expected, user.role)
+            assertEquals(expected, drive.role)
+            assertEquals(raw, encodedUser["role"]?.jsonPrimitive?.content)
+            assertEquals(raw, encodedDrive["role"]?.jsonPrimitive?.content)
+        }
+    }
+
+    @Test
+    fun `drive packs use API values and preserve their serialized names`() {
+        val packs = mapOf(
+            "free" to DrivePackType.FREE,
+            "solo" to DrivePackType.SOLO,
+            "team" to DrivePackType.TEAM,
+            "pro" to DrivePackType.PRO,
+            "my_ksuite" to DrivePackType.MY_KSUITE,
+            "my_ksuite_plus" to DrivePackType.MY_KSUITE_PLUS,
+            "ksuite_essential" to DrivePackType.KSUITE_ESSENTIAL,
+            "ksuite_standard" to DrivePackType.KSUITE_STANDARD,
+            "ksuite_pro" to DrivePackType.KSUITE_PRO,
+            "ksuite_entreprise" to DrivePackType.KSUITE_ENTREPRISE,
+            "unknown_pack" to null,
+        )
+        packs.forEach { (raw, expected) ->
+            val pack = SerializationUtils.decodeFromString<DrivePack>("""{"name":"$raw"}""")
+            val encodedPack = SerializationUtils.parseToJsonElement(SerializationUtils.encodeToString(pack)).jsonObject
+
+            assertEquals(expected, pack.type)
+            assertEquals(raw, encodedPack["name"]?.jsonPrimitive?.content)
+        }
     }
 
     @Test
