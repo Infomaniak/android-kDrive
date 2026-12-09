@@ -22,6 +22,7 @@ import android.view.View
 import androidx.core.view.isVisible
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
+import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.core.legacy.utils.safeNavigate
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.cache.FileController
@@ -72,7 +73,7 @@ class ActivityFilesFragment : FileListFragment() {
 
     private fun openFile(file: File) {
         if (file.isTrashed()) {
-            safeNavigate(R.id.trashFragment)
+            safelyNavigate(R.id.trashFragment)
         } else {
             if (file.isFolder()) {
                 safeNavigate(

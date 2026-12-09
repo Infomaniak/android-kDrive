@@ -76,10 +76,10 @@ import com.google.android.material.textfield.TextInputLayout
 import com.infomaniak.core.auth.models.user.User
 import com.infomaniak.core.coil.loadAvatar
 import com.infomaniak.core.common.utils.isEmailRfc5321Compliant
+import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.core.ksuite.ui.utils.MatomoKSuite
 import com.infomaniak.core.legacy.utils.UtilsUi.openUrl
 import com.infomaniak.core.legacy.utils.context
-import com.infomaniak.core.legacy.utils.safeNavigate
 import com.infomaniak.core.login.InfomaniakLogin
 import com.infomaniak.core.network.LOGIN_ENDPOINT_URL
 import com.infomaniak.core.network.SUPPORT_URL
@@ -312,7 +312,7 @@ fun Fragment.navigateToParentFolder(folderId: Int, mainViewModel: MainViewModel)
 }
 
 fun Fragment.navigateToUploadView(folderId: Int, folderName: String? = null) {
-    safeNavigate(
+    safelyNavigate(
         R.id.uploadInProgressFragment,
         FileListFragmentArgs(
             folderId = folderId,
@@ -431,7 +431,7 @@ private fun LayoutSwitchDriveBinding.setupSwitchDriveButton(fragment: Fragment) 
             isEnabled = false
         }
     } else {
-        offsetOverlayedRipple.setOnClickListener { fragment.safeNavigate(R.id.switchDriveDialog) }
+        offsetOverlayedRipple.setOnClickListener { fragment.safelyNavigate(R.id.switchDriveDialog) }
     }
 
     fragment.viewLifecycleOwner.lifecycle.addObserver(

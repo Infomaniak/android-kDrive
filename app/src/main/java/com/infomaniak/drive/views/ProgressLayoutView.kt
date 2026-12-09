@@ -23,8 +23,8 @@ import android.view.LayoutInflater
 import android.widget.FrameLayout
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
-import com.infomaniak.core.legacy.utils.getAttributes
 import com.infomaniak.core.legacy.utils.toPx
+import com.infomaniak.core.ui.view.extension.getAttributes
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.models.File
 import com.infomaniak.drive.databinding.ViewProgressLayoutBinding

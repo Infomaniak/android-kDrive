@@ -22,7 +22,7 @@ import androidx.annotation.StringRes
 import androidx.core.content.FileProvider
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
-import com.infomaniak.core.legacy.utils.safeNavigate
+import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.drive.MatomoDrive.MatomoName
 import com.infomaniak.drive.MatomoDrive.trackPublicShareActionEvent
 import com.infomaniak.drive.R
@@ -68,7 +68,7 @@ interface OnPublicShareItemClickListener : FileInfoActionsView.OnItemClickListen
 
     override fun saveToKDrive() {
         if (AccountUtils.currentDriveId == -1) {
-            ownerFragment?.safeNavigate(R.id.obtainKDriveAdBottomSheet)
+            ownerFragment?.safelyNavigate(R.id.obtainKDriveAdBottomSheet)
         } else {
             startAction(DownloadAction.SAVE_TO_DRIVE)
         }
@@ -97,7 +97,7 @@ interface OnPublicShareItemClickListener : FileInfoActionsView.OnItemClickListen
 
     private suspend fun navigateToDownloadDialog() = Dispatchers.Main {
         currentFile?.let { file ->
-            ownerFragment?.safeNavigate(
+            ownerFragment?.safelyNavigate(
                 resId = R.id.previewDownloadProgressDialog,
                 args = PreviewDownloadProgressDialogArgs(file.name).toBundle(),
             )

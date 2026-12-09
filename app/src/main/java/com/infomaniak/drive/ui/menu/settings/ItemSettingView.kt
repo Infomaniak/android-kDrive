@@ -26,7 +26,7 @@ import android.widget.FrameLayout
 import androidx.annotation.ColorInt
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
-import com.infomaniak.core.legacy.utils.getAttributes
+import com.infomaniak.core.ui.view.extension.getAttributes
 import com.infomaniak.drive.R
 import com.infomaniak.drive.databinding.ViewItemSettingBinding
 

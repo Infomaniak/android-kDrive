@@ -26,9 +26,9 @@ import com.dd.plist.NSDictionary
 import com.dd.plist.NSString
 import com.dd.plist.PropertyListParser
 import com.infomaniak.core.common.cancellable
+import com.infomaniak.core.common.extensions.capitalizeFirstChar
+import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.core.legacy.utils.UtilsUi.openUrl
-import com.infomaniak.core.legacy.utils.capitalizeFirstChar
-import com.infomaniak.core.legacy.utils.safeNavigate
 import com.infomaniak.core.sentry.SentryLog
 import com.infomaniak.core.ui.view.utils.SnackbarUtils.showSnackbar
 import com.infomaniak.drive.MatomoDrive.MatomoCategory
@@ -76,7 +76,7 @@ object FilePresenter {
         }
 
         if (file.isDisabled() && !file.isPublicShared()) {
-            safeNavigate(
+            safelyNavigate(
                 R.id.accessDeniedBottomSheetFragment,
                 AccessDeniedBottomSheetDialogArgs(
                     isAdmin = AccountUtils.getCurrentDrive()?.isUserAdmin() ?: false,
@@ -88,13 +88,13 @@ object FilePresenter {
             fileListViewModel.cancelDownloadFiles()
             if (file.isPublicShared()) {
                 val args = PublicShareListFragmentArgs(fileId = file.id, fileName = file.getDisplayName(requireContext()))
-                safeNavigate(R.id.publicShareListFragment, args.toBundle())
+                safelyNavigate(R.id.publicShareListFragment, args.toBundle())
             } else if (file.isTrashed()) {
                 var args: TrashFragmentArgs? = null
                 if (navigationType is FileListNavigationType.Subfolder) {
                     args = TrashFragmentArgs(subfolderId = navigationType.subfolderId)
                 }
-                safeNavigate(R.id.trashFragment, args?.toBundle())
+                safelyNavigate(R.id.trashFragment, args?.toBundle())
             } else {
                 val args = FileListFragmentArgs(
                     folderId = file.id,
@@ -102,7 +102,7 @@ object FilePresenter {
                     shouldHideBottomNavigation = shouldHideBottomNavigation,
                     shouldShowSmallFab = shouldShowSmallFab,
                 )
-                safeNavigate(R.id.fileListFragment, args.toBundle())
+                safelyNavigate(R.id.fileListFragment, args.toBundle())
             }
         }
     }
@@ -118,7 +118,7 @@ object FilePresenter {
         if (file.canUseStoredFile(requireContext())) {
             openBookmarkIntent(file)
         } else {
-            safeNavigate(
+            safelyNavigate(
                 R.id.downloadProgressDialog,
                 DownloadProgressDialogArgs(
                     fileId = file.id,

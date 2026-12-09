@@ -21,10 +21,10 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.core.net.toUri
+import com.infomaniak.core.common.extensions.clearStack
 import com.infomaniak.core.legacy.R
-import com.infomaniak.core.legacy.utils.clearStack
-import com.infomaniak.core.legacy.utils.showToast
 import com.infomaniak.core.sentry.SentryLog
+import com.infomaniak.core.ui.showToast
 import com.infomaniak.drive.ui.LaunchActivity
 
 object PublicShareUtils {

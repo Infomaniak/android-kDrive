@@ -28,6 +28,7 @@ import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.navGraphViewModels
+import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.core.legacy.utils.safeNavigate
 import com.infomaniak.core.legacy.utils.setPagination
 import com.infomaniak.drive.R
@@ -228,7 +229,7 @@ class SearchFragment : FileListFragment() {
 
     private fun setToolbarListener() {
         binding.toolbar.setOnMenuItemClickListener { menuItem ->
-            (menuItem.itemId == R.id.selectFilters).also { if (it) safeNavigate(R.id.searchFiltersFragment) }
+            (menuItem.itemId == R.id.selectFilters).also { if (it) safelyNavigate(R.id.searchFiltersFragment) }
         }
     }
 

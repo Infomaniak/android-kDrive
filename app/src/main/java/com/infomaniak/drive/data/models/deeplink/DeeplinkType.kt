@@ -21,7 +21,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Parcelable
 import com.infomaniak.core.common.cancellable
-import com.infomaniak.core.legacy.utils.clearStack
+import com.infomaniak.core.common.extensions.clearStack
 import com.infomaniak.core.network.models.exceptions.NetworkException
 import com.infomaniak.drive.BuildConfig.DEBUG
 import com.infomaniak.drive.data.cache.DriveInfosController
