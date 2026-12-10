@@ -1,0 +1,8 @@
+- Fix duplicate search results after changing the sort order
+- Fix offline download progress and offline state in previews
+- Fix file preview not restored after the screen is recreated
+- Fix category indicators not refreshed after editing
+- Fix returning to the app when leaving the OnlyOffice editor
+- Fix a crash in the my kSuite dashboard
+- Fix shared videos loading from the wrong drive
+- Improve video preview reliability with software decoder fallback
