@@ -343,7 +343,7 @@ abstract class BasePreviewSliderFragment : Fragment(), FileInfoActionsView.OnIte
         binding.header.toggleOpenWithVisibility(false)
         binding.header.setPageNumberVisibility(false)
         bottomSheetView.isGone = true
-        childFragmentManager.fragments.filterIsInstance<PreviewPlaybackFragment>().forEach { it.onFragmentUnselected() }
+        childFragmentManager.fragments.filterIsInstance<PreviewAudioFragment>().forEach { it.onFragmentUnselected() }
         pendingPageJob = viewLifecycleOwner.lifecycleScope.launch {
             val resolved = try {
                 loadPendingPreviewFile(file)
