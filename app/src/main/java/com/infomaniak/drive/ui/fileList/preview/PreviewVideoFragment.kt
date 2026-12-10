@@ -22,21 +22,32 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.media3.common.util.UnstableApi
 import coil3.imageLoader
+import coil3.load
+import coil3.request.error
+import coil3.request.fallback
+import coil3.request.placeholder
 import com.infomaniak.core.legacy.utils.safeBinding
 import com.infomaniak.drive.MainApplication
+import com.infomaniak.drive.R
 import com.infomaniak.drive.data.api.ApiRoutes
 import com.infomaniak.drive.data.models.coil.ImageLoaderType
 import com.infomaniak.drive.databinding.FragmentPreviewVideoBinding
+import com.infomaniak.drive.ui.BasePreviewSliderFragment.Companion.openWithClicked
 import com.infomaniak.drive.ui.fileList.preview.playback.VideoActivity
 import com.infomaniak.drive.ui.fileList.preview.playback.VideoActivityArgs
-import com.infomaniak.drive.utils.loadAny
 
 @UnstableApi
 class PreviewVideoFragment : PreviewFragment() {
 
     private var binding: FragmentPreviewVideoBinding by safeBinding()
+    private var thumbnailLoadFailed = false
+
+    private val videoLauncher = registerForActivityResult(StartActivityForResult()) { result ->
+        if (result.resultCode == VideoActivity.RESULT_OPEN_WITH) openWithClicked()
+    }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         return FragmentPreviewVideoBinding.inflate(inflater, container, false).also { binding = it }.root
@@ -47,24 +58,40 @@ class PreviewVideoFragment : PreviewFragment() {
 
         if (noCurrentFile()) return
 
+        loadThumbnail()
+        binding.thumbnail.setOnClickListener { openVideo() }
+        binding.playButton.setOnClickListener { openVideo() }
+    }
+
+    override fun reloadPreviewIfNeeded() {
+        if (thumbnailLoadFailed) loadThumbnail()
+    }
+
+    private fun loadThumbnail() {
+        thumbnailLoadFailed = false
         val imageLoader = if (navigationArgs?.isPublicShared == true) {
             (requireContext().applicationContext as MainApplication).newImageLoader(ImageLoaderType.PublicShared)
         } else {
             requireContext().imageLoader
         }
-        binding.thumbnail.loadAny(ApiRoutes.getThumbnailUrl(file), file.getFileType().icon, imageLoader)
-        binding.thumbnail.setOnClickListener { openVideo() }
-        binding.playButton.setOnClickListener { openVideo() }
+        val fileIcon = file.getFileType().icon
+        binding.thumbnail.load(ApiRoutes.getThumbnailUrl(file), imageLoader) {
+            error(fileIcon)
+            fallback(fileIcon)
+            placeholder(R.drawable.placeholder)
+            listener(onError = { _, _ -> thumbnailLoadFailed = true })
+        }
     }
 
     private fun openVideo() {
-        startActivity(Intent(requireActivity(), VideoActivity::class.java).apply {
+        videoLauncher.launch(Intent(requireActivity(), VideoActivity::class.java).apply {
             putExtras(
                 VideoActivityArgs(
                     fileId = file.id,
                     driveId = file.driveId,
                     publicShareUuid = file.publicShareUuid.takeIf(String::isNotBlank),
                     publicShareAuthToken = file.publicShareAuthToken,
+                    canOpenWith = previewSliderViewModel.publicShareCanDownload,
                 ).toBundle()
             )
         })

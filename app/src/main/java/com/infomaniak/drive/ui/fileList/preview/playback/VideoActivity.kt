@@ -17,7 +17,7 @@
  */
 package com.infomaniak.drive.ui.fileList.preview.playback
 
-import android.content.res.Configuration
+import android.app.Activity
 import android.os.Build.VERSION.SDK_INT
 import android.os.Bundle
 import android.util.Rational
@@ -31,11 +31,9 @@ import androidx.core.view.isVisible
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
-import com.infomaniak.core.common.extensions.isDontKeepActivitiesEnabled
 import com.infomaniak.core.common.extensions.lightStatusBar
 import com.infomaniak.core.sentry.SentryLog
 import com.infomaniak.core.ui.view.utils.SnackbarUtils
-import com.infomaniak.drive.MainApplication
 import com.infomaniak.drive.R
 import com.infomaniak.drive.databinding.ActivityVideoBinding
 import com.infomaniak.drive.extensions.enableEdgeToEdge
@@ -43,8 +41,8 @@ import com.infomaniak.drive.ui.fileList.preview.playback.PlaybackUtils.CONTROLLE
 import com.infomaniak.drive.ui.fileList.preview.playback.PlaybackUtils.getExoPlayer
 import com.infomaniak.drive.ui.fileList.preview.playback.PlaybackUtils.getMediaItem
 import com.infomaniak.drive.ui.fileList.preview.playback.PlaybackUtils.getPictureInPictureParams
-import com.infomaniak.drive.utils.shouldExcludeFromRecents
 import com.infomaniak.drive.utils.toggleSystemBar
+import java.lang.ref.WeakReference
 
 @UnstableApi
 class VideoActivity : AppCompatActivity() {
@@ -74,7 +72,7 @@ class VideoActivity : AppCompatActivity() {
                     SOURCE_ERROR -> previewDescription.setText(R.string.previewVideoSourceError)
                     else -> previewDescription.setText(R.string.previewLoadError)
                 }
-                bigOpenWithButton.isVisible = true
+                bigOpenWithButton.isVisible = videoArgs?.canOpenWith == true
                 root.isVisible = true
                 previewDescription.isVisible = true
             }
@@ -94,7 +92,17 @@ class VideoActivity : AppCompatActivity() {
         setContentView(binding.root)
         setupEdgeToEdge()
 
-        shouldExcludeFromRecents(!isDontKeepActivitiesEnabled())
+        // A previous player can still be in the system's PiP task.
+        activeVideoActivity?.get()?.let { previousActivity ->
+            previousActivity.releasePlayer()
+            previousActivity.finish()
+        }
+        activeVideoActivity = WeakReference(this)
+
+        binding.errorLayout.bigOpenWithButton.setOnClickListener {
+            setResult(RESULT_OPEN_WITH)
+            finish()
+        }
 
         with(binding.playerView) {
             enableEdgeToEdge(withPadding = true, withTop = false, withLeft = false, withRight = false)
@@ -128,13 +136,15 @@ class VideoActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        binding.playerView.player?.release()
+        if (activeVideoActivity?.get() === this) activeVideoActivity = null
+        releasePlayer()
         super.onDestroy()
     }
 
-    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
-        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
-        (application as MainApplication).isVideoActivityInPIPMode = isInPictureInPictureMode
+    private fun releasePlayer() {
+        val player = binding.playerView.player
+        binding.playerView.player = null
+        player?.release()
     }
 
     private fun setPIPParams() {
@@ -154,6 +164,7 @@ class VideoActivity : AppCompatActivity() {
                     publicShareUuid = args.publicShareUuid,
                     publicShareAuthToken = args.publicShareAuthToken,
                 ) { file ->
+                    if (isFinishing) return@loadFile
                     file?.let {
                         exoPlayer.setMediaItem(getMediaItem(file, viewModel.offlineFile, viewModel.offlineIsComplete))
                         exoPlayer.prepare()
@@ -173,7 +184,10 @@ class VideoActivity : AppCompatActivity() {
     }
 
     companion object {
+        const val RESULT_OPEN_WITH = Activity.RESULT_FIRST_USER
+
         private const val TAG = "VideoActivity"
         private const val SOURCE_ERROR = "Source error"
+        private var activeVideoActivity: WeakReference<VideoActivity>? = null
     }
 }

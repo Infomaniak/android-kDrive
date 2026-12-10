@@ -23,8 +23,7 @@
         android:id="@+id/thumbnail"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:contentDescription="@string/exo_controls_play_description"
-        android:focusable="true"
+        android:importantForAccessibility="no"
         android:scaleType="fitCenter" />
 
     <androidx.appcompat.widget.AppCompatImageButton
