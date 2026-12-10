@@ -109,7 +109,6 @@
         <activity
             android:name=".ui.fileList.preview.playback.VideoActivity"
             android:configChanges="orientation|screenSize|layoutDirection|screenLayout|smallestScreenSize"
-            android:launchMode="singleInstance"
             android:supportsPictureInPicture="true"
             android:theme="@style/AppTheme.Video" />
 

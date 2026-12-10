@@ -401,6 +401,10 @@
             android:defaultValue="@null"
             app:argType="string"
             app:nullable="true" />
+        <argument
+            android:name="canOpenWith"
+            android:defaultValue="false"
+            app:argType="boolean" />
     </activity>
 
     <activity

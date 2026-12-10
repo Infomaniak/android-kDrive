@@ -26,7 +26,7 @@ import androidx.viewpager2.adapter.FragmentStateAdapter
 import com.infomaniak.drive.data.models.ExtensionType
 import com.infomaniak.drive.data.models.File
 import com.infomaniak.drive.data.models.UserDrive
-import com.infomaniak.drive.ui.fileList.preview.playback.PreviewPlaybackFragment
+import com.infomaniak.drive.ui.fileList.preview.playback.PreviewAudioFragment
 
 class PreviewSliderAdapter(
     manager: FragmentManager,
@@ -47,7 +47,8 @@ class PreviewSliderAdapter(
 
         return when (file.getFileType()) {
             ExtensionType.IMAGE -> PreviewPictureFragment()
-            ExtensionType.VIDEO, ExtensionType.AUDIO -> PreviewPlaybackFragment()
+            ExtensionType.VIDEO -> PreviewVideoFragment()
+            ExtensionType.AUDIO -> PreviewAudioFragment()
             ExtensionType.PDF -> PreviewPDFFragment()
             else -> if (file.isOnlyOfficePreview()) PreviewPDFFragment() else PreviewOtherFragment()
         }.apply { arguments = args }

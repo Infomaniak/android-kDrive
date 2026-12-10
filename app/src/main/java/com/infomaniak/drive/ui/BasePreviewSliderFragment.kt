@@ -52,7 +52,7 @@ import com.infomaniak.drive.ui.fileList.preview.PreviewPDFHandler
 import com.infomaniak.drive.ui.fileList.preview.PreviewSliderAdapter
 import com.infomaniak.drive.ui.fileList.preview.PreviewSliderViewModel
 import com.infomaniak.drive.ui.fileList.preview.playback.PlaybackUtils
-import com.infomaniak.drive.ui.fileList.preview.playback.PreviewPlaybackFragment
+import com.infomaniak.drive.ui.fileList.preview.playback.PreviewAudioFragment
 import com.infomaniak.drive.utils.DrivePermissions
 import com.infomaniak.drive.utils.Utils.openWith
 import com.infomaniak.drive.utils.openOnlyOfficeDocument
@@ -241,8 +241,8 @@ abstract class BasePreviewSliderFragment : Fragment(), FileInfoActionsView.OnIte
                         }
 
                     // Implementation of onFragmentUnselected to handle resume of media to the same position, only
-                    // for PreviewPlaybackFragment.
-                    childFragmentManager.fragments.filterIsInstance<PreviewPlaybackFragment>().forEach { fragment ->
+                    // for PreviewAudioFragment.
+                    childFragmentManager.fragments.filterIsInstance<PreviewAudioFragment>().forEach { fragment ->
                         if (fragment != selectedFragment) {
                             fragment.onFragmentUnselected()
                         }
