@@ -195,14 +195,16 @@ object FileController {
         }
     }
 
-    private fun getFileByUid(fileId: Int, userDrive: UserDrive): File? {
-        val uid = "${fileId}_${userDrive.driveId}"
+    fun getFileByUid(fileId: Int, userDrive: UserDrive): File? {
         return getRealmInstance(userDrive).use { realm ->
-            realm.where(File::class.java)
-                .equalTo(File::uid.name, uid)
-                .findFirst()
-                ?.let { realm.copyFromRealm(it, 1) }
+            getFileByUid(realm, fileId, userDrive.driveId)?.let { realm.copyFromRealm(it, 1) }
         }
+    }
+
+    private fun getFileByUid(realm: Realm, fileId: Int, driveId: Int): File? {
+        return realm.where(File::class.java)
+            .equalTo(File::uid.name, "${fileId}_$driveId")
+            .findFirst()
     }
 
     suspend fun hasFile(fileId: Int, userDrive: UserDrive? = null): Boolean = forRealm(userDrive) {
@@ -951,7 +953,7 @@ object FileController {
         okHttpClient: OkHttpClient = AuthHttpClientProvider.authOkHttpClient,
     ) = Dispatchers.IO {
         getRealmInstance(userDrive).use { realm ->
-            val localFile = getFileById(realm, remoteFile.id)
+            val localFile = getFileByUid(realm, remoteFile.id, userDrive.driveId)
             insertOrUpdateFile(realm, remoteFile, localFile)
 
             val driveId = userDrive.driveId
@@ -967,7 +969,7 @@ object FileController {
         okHttpClient: OkHttpClient,
     ) {
         if (parentId == 0) return
-        if (tryLinkToExistingParent(realm, parentId, childId)) return
+        if (tryLinkToExistingParent(realm, parentId, childId, driveId)) return
 
         val remoteParent = saveRemoteFileAncestorToDb(realm, parentId, childId, driveId, okHttpClient) ?: return
         resolveAndLinkFileAncestorsChain(realm, remoteParent.parentId, parentId, driveId, okHttpClient)
@@ -982,19 +984,21 @@ object FileController {
     ): File? {
         val remoteParent = getRemoteFile(fileId = parentId, driveId = driveId, okHttpClient = okHttpClient) ?: return null
         insertOrUpdateFile(realm, remoteParent)
-        linkChildToParent(realm, parentId = parentId, childId = childId)
+        linkChildToParent(realm, parentId = parentId, childId = childId, driveId = driveId)
         return remoteParent
     }
 
-    private fun tryLinkToExistingParent(realm: Realm, parentId: Int, childId: Int): Boolean {
-        return hasFile(realm, parentId).also { _ ->
-            linkChildToParent(realm = realm, parentId = parentId, childId = childId)
-        }
+    private fun tryLinkToExistingParent(realm: Realm, parentId: Int, childId: Int, driveId: Int): Boolean {
+        if (getFileByUid(realm, parentId, driveId) == null) return false
+        linkChildToParent(realm, parentId, childId, driveId)
+        return true
     }
 
-    private fun linkChildToParent(realm: Realm, parentId: Int, childId: Int) {
-        getFileById(realm, childId)?.let { childProxy ->
-            addChild(localFolderId = parentId, newFile = childProxy, realm = realm)
+    private fun linkChildToParent(realm: Realm, parentId: Int, childId: Int, driveId: Int) {
+        val parent = getFileByUid(realm, parentId, driveId)
+        val child = getFileByUid(realm, childId, driveId)
+        if (parent != null && child != null && !parent.children.contains(child)) {
+            realm.executeTransaction { parent.children.add(child) }
         }
     }
 
