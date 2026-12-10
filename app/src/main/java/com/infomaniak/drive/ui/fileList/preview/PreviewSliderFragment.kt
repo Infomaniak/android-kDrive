@@ -312,7 +312,7 @@ class PreviewSliderFragment : BasePreviewSliderFragment(), FileInfoActionsView.O
     override fun goToFolder() {
         FileController.getParentFileByUid(currentFile.id, userDrive)?.let { folder ->
             if (userDrive.sharedWithMe) {
-                safeNavigate(
+                safelyNavigate(
                     R.id.sharedWithMeFragment,
                     SharedWithMeFragmentArgs(folderId = folder.id, folderName = folder.name, driveId = folder.driveId, userDrive = userDrive)
                         .toBundle(),
