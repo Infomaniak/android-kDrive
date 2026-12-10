@@ -1,0 +1,8 @@
+- Correction des résultats de recherche dupliqués après changement de tri
+- Correction du téléchargement hors ligne et de l'état des aperçus
+- Correction de l'aperçu non restauré après recréation de l'écran
+- Correction des indicateurs de catégories après modification
+- Correction du retour à l'app en quittant OnlyOffice
+- Correction d'un crash du tableau de bord my kSuite
+- Correction des vidéos partagées chargées du mauvais drive
+- Lecture vidéo plus fiable avec décodeur logiciel de secours
