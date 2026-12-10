@@ -57,7 +57,7 @@ open class PreviewAudioFragment : PreviewFragment() {
 
     private val offlineFile: IOFile? by lazy {
         if (file.isOffline) {
-            file.getOfflineFile(requireContext(), previewSliderViewModel.userDrive.userId)
+            file.getOfflineFile(requireContext(), pageUserDrive.userId)
         } else {
             null
         }
@@ -104,9 +104,7 @@ open class PreviewAudioFragment : PreviewFragment() {
         return FragmentPreviewAudioBinding.inflate(inflater, container, false).also { _binding = it }.root
     }
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) = with(binding) {
-        super.onViewCreated(view, savedInstanceState)
-
+    override fun onPreviewFileReady() = with(binding) {
         if (noCurrentFile()) return
 
         container.layoutTransition?.setAnimateParentHierarchy(false)
@@ -130,11 +128,15 @@ open class PreviewAudioFragment : PreviewFragment() {
                 toggleFullscreen()
             }
         }
+        if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) startPlayback()
     }
 
     override fun onResume() {
         super.onResume()
+        if (!noCurrentFile()) startPlayback()
+    }
 
+    private fun startPlayback() {
         PlaybackUtils.activePlayer = exoPlayer
         requireContext().setMediaSession(isPublicShared) {
             SnackbarUtils.showSnackbar(
@@ -154,7 +156,7 @@ open class PreviewAudioFragment : PreviewFragment() {
 
         exoPlayer.setMediaItem(
             getMediaItem(file, offlineFile, offlineIsComplete),
-            (parentFragment as BasePreviewSliderFragment).mediaPositionsMap[file.id] ?: 0L,
+            (parentFragment as BasePreviewSliderFragment).mediaPositionsMap[file.id to file.driveId] ?: 0L,
         )
         exoPlayer.prepare()
 
@@ -164,12 +166,13 @@ open class PreviewAudioFragment : PreviewFragment() {
     }
 
     override fun onPause() {
-        persistCurrentPlaybackPosition()
+        if (!noCurrentFile()) persistCurrentPlaybackPosition()
         super.onPause()
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        if (!hasInitializedFile()) return
         // Compute the percentage of the media the user watched before exiting
         val currentMediaPercentage = exoPlayer.currentPosition.times(100)
         val currentMediaDuration = exoPlayer.contentDuration
@@ -183,6 +186,7 @@ open class PreviewAudioFragment : PreviewFragment() {
     }
 
     fun onFragmentUnselected() {
+        if (noCurrentFile()) return
         persistCurrentPlaybackPosition()
         if (exoPlayer.currentMediaItem?.mediaId?.toInt() == file.id) {
             exoPlayer.pause()
@@ -191,7 +195,7 @@ open class PreviewAudioFragment : PreviewFragment() {
 
     private fun persistCurrentPlaybackPosition() {
         if (exoPlayer.currentMediaItem?.mediaId?.toInt() == file.id) {
-            (parentFragment as BasePreviewSliderFragment).mediaPositionsMap[file.id] = exoPlayer.currentPosition
+            (parentFragment as BasePreviewSliderFragment).mediaPositionsMap[file.id to file.driveId] = exoPlayer.currentPosition
         }
     }
 

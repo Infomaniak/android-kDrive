@@ -255,8 +255,10 @@ class FileListViewModel(application: Application) : AndroidViewModel(application
         getFilesJob.cancel()
         getFilesJob = Job()
         return liveData(Dispatchers.IO + getFilesJob) {
+            val sharedFiles = ArrayList<File>()
             FileController.getMySharedFiles(userDrive, sortType, transaction = { files, isComplete ->
-                runBlocking { emit(files to isComplete) }
+                sharedFiles.addAll(files)
+                runBlocking { emit(ArrayList(sharedFiles) to isComplete) }
             })
         }
     }

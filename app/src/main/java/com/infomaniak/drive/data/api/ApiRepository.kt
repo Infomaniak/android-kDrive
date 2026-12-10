@@ -485,9 +485,13 @@ object ApiRepository : ApiRepositoryCore() {
         )
     }
 
-    fun getLastActivities(driveId: Int, cursor: String?): CursorApiResponse<ArrayList<FileActivity>> {
+    fun getLastActivities(
+        driveId: Int,
+        cursor: String?,
+        okHttpClient: OkHttpClient = AuthHttpClientProvider.authOkHttpClient,
+    ): CursorApiResponse<ArrayList<FileActivity>> {
         val url = ApiRoutes.getLastActivities(driveId) + "&${loadCursor(cursor)}"
-        return callApiWithCursor(url, GET)
+        return callApiWithCursor(url, GET, okHttpClient = okHttpClient)
     }
 
     fun forceFolderAccess(file: File): ApiResponse<Boolean> {

@@ -140,6 +140,9 @@ open class FileListFragment : MultiSelectFragment(
     open val fileIdToPreview: Int
         get() = (navigationArgs.filePath as? DeeplinkFilePath.FilePreviewInFolder)?.fileId ?: 0
 
+    protected open val previewParentFolderId: Int
+        get() = folderId.takeUnless { it == OTHER_ROOT_ID } ?: Utils.NO_PARENT_FOLDER_ID
+
     protected val showLoadingTimer: CountDownTimer by lazy {
         createRefreshTimer { _binding?.let { it.swipeRefreshLayout.isRefreshing = true } }
     }
@@ -609,7 +612,7 @@ open class FileListFragment : MultiSelectFragment(
                     fileListViewModel,
                 )
                 file.isBookmark() -> openBookmark(file)
-                else -> displayFile(file, mainViewModel, fileAdapter)
+                else -> displayFile(file, fileAdapter, previewParentFolderId, fileListViewModel.sortType)
             }
         } else {
             refreshActivities()
@@ -993,7 +996,7 @@ open class FileListFragment : MultiSelectFragment(
     open fun previewFile(fileId: Int) {
         FileController.getRealmInstance().use { realm ->
             FileController.getFileById(realm = realm, fileId = fileId)?.let {
-                Utils.displayFile(mainViewModel, findNavController(), it, listOf(it))
+                Utils.displayFile(findNavController(), it, listOf(it))
             }
         }
         fileListViewModel.isPreviewManaged = true

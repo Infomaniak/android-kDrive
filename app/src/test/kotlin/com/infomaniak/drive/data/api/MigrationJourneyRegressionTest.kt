@@ -46,6 +46,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -184,7 +185,7 @@ class MigrationJourneyRegressionTest {
         assertTrue(response.isSuccess())
         val externalImport = response.data!!.single()
         assertEquals(45, externalImport.id)
-        assertEquals(0, externalImport.directoryId)
+        assertNull(externalImport.directoryId)
         assertEquals("false", externalImport.hasSharedFiles)
     }
 
