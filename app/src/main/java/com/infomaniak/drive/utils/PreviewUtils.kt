@@ -32,6 +32,7 @@ import com.infomaniak.core.auth.networking.AuthHttpClientProvider
 import com.infomaniak.core.common.extensions.isNightModeEnabled
 import com.infomaniak.core.common.extensions.lightStatusBar
 import com.infomaniak.core.network.utils.bodyAsStringOrNull
+import com.infomaniak.drive.MatomoDrive.MatomoCategory
 import com.infomaniak.drive.MatomoDrive.MatomoName
 import com.infomaniak.drive.MatomoDrive.trackFileActionEvent
 import com.infomaniak.drive.MatomoDrive.trackPdfActivityActionEvent
@@ -101,9 +102,11 @@ fun Context.openWith(
     currentFile: File? = null,
     externalFileUri: Uri? = null,
     userDrive: UserDrive = UserDrive(),
+    matomoCategory: MatomoCategory? = null,
     onDownloadFile: (() -> Unit)? = null,
 ) {
     when {
+        matomoCategory != null -> trackFileActionEvent(MatomoName.OpenWith, category = matomoCategory)
         currentFile?.isPublicShared() == true -> trackPublicShareActionEvent(MatomoName.OpenWith)
         externalFileUri != null -> trackPdfActivityActionEvent(MatomoName.OpenWith)
         else -> trackFileActionEvent(MatomoName.OpenWith)
