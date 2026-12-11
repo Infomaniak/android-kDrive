@@ -91,6 +91,7 @@ import com.infomaniak.drive.MatomoDrive.trackShareRightsEvent
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.api.ApiRoutes
 import com.infomaniak.drive.data.cache.DriveInfosController
+import com.infomaniak.drive.data.cache.FileController
 import com.infomaniak.drive.data.models.DriveUser
 import com.infomaniak.drive.data.models.File
 import com.infomaniak.drive.data.models.FileCategory
@@ -99,6 +100,7 @@ import com.infomaniak.drive.data.models.Shareable
 import com.infomaniak.drive.data.models.UserDrive
 import com.infomaniak.drive.data.models.drive.Category
 import com.infomaniak.drive.data.models.drive.Drive
+import com.infomaniak.drive.data.models.file.SpecialFolder.SharedWithMe
 import com.infomaniak.drive.databinding.ItemUserBinding
 import com.infomaniak.drive.databinding.LayoutNoNetworkSmallBinding
 import com.infomaniak.drive.databinding.LayoutSwitchDriveBinding
@@ -109,6 +111,7 @@ import com.infomaniak.drive.ui.bottomSheetDialogs.NotSupportedExtensionBottomShe
 import com.infomaniak.drive.ui.fileList.FileListFragmentArgs
 import com.infomaniak.drive.ui.fileList.FileListViewModel
 import com.infomaniak.drive.ui.fileList.fileShare.AvailableShareableItemsAdapter
+import com.infomaniak.drive.ui.menu.SharedWithMeFragmentArgs
 import com.infomaniak.drive.utils.FilePresenter.displayFile
 import com.infomaniak.drive.utils.FilePresenter.openFolder
 import com.infomaniak.drive.utils.Utils.Shortcuts
@@ -307,6 +310,44 @@ fun Fragment.navigateToParentFolder(folderId: Int, mainViewModel: MainViewModel,
         popBackStack(R.id.homeFragment, false)
         (requireActivity() as MainActivity).clickOnBottomBarFolders()
         mainViewModel.navigateFileListTo(this, folderId, userDrive, null)
+    }
+}
+
+internal fun resolveFileParent(
+    file: File,
+    userDrive: UserDrive,
+    getCachedParent: (Int, UserDrive) -> File? = FileController::getParentFileByUid,
+): File? {
+    return if (userDrive.sharedWithMe) {
+        getCachedParent(file.id, userDrive)
+    } else {
+        file.parentId.takeIf { it > 0 }?.let { File(id = it, driveId = file.driveId) }
+    }
+}
+
+fun Fragment.navigateToFileParent(file: File, mainViewModel: MainViewModel, userDrive: UserDrive) {
+    val parent = resolveFileParent(file, userDrive) ?: run {
+        showSnackbar(R.string.errorFileNotFound)
+        return
+    }
+    if (userDrive.sharedWithMe) {
+        safelyNavigate(
+            R.id.sharedWithMeFragment,
+            SharedWithMeFragmentArgs(
+                folderId = if (parent.id == SharedWithMe.id) Utils.ROOT_ID else parent.id,
+                folderName = parent.name,
+                driveId = file.driveId,
+                userDrive = userDrive,
+            ).toBundle(),
+        )
+    } else {
+        if (!mainViewModel.hasNetwork && parent.id > Utils.ROOT_ID &&
+            FileController.getFileByUidOrId(parent.id, userDrive) == null
+        ) {
+            showSnackbar(R.string.noConnection)
+            return
+        }
+        navigateToParentFolder(parent.id, mainViewModel, userDrive)
     }
 }
 

@@ -78,6 +78,7 @@ import com.infomaniak.drive.utils.Utils.duplicateFilesClicked
 import com.infomaniak.drive.utils.Utils.moveFileClicked
 import com.infomaniak.drive.utils.activeOfflineWorkForTag
 import com.infomaniak.drive.utils.openOnlyOfficeDocument
+import com.infomaniak.drive.utils.resolveFileParent
 import com.infomaniak.drive.utils.setFileItem
 import com.infomaniak.drive.utils.setupFileProgress
 import com.infomaniak.drive.utils.shareFile
@@ -168,7 +169,6 @@ class FileInfoActionsView @JvmOverloads constructor(
         moveFile.isVisible = rights.canMove == true && !isSharedWithMe && !file.isImporting()
         copyToDrive.isVisible = isCopyToDriveVisible(file, rights, hasOtherDrivesAvailable)
         renameFile.isVisible = rights.canRename == true && !file.isImporting()
-        goToFolder.isVisible = isGoToFolderVisible()
     }
 
     private fun applyNetworkDependentState(file: File, rights: Rights) = with(binding) {
@@ -244,6 +244,7 @@ class FileInfoActionsView @JvmOverloads constructor(
         currentFile.rights?.let { rights ->
             computeFileRights(file, rights, hasOtherDrivesAvailable)
         }
+        goToFolder.isVisible = isGoToFolderVisible()
 
         val drive = AccountUtils.getCurrentDrive() ?: return@with
 
@@ -277,8 +278,10 @@ class FileInfoActionsView @JvmOverloads constructor(
 
     private fun isGoToFolderVisible(): Boolean {
         val previousDestinationId = ownerFragment.findNavController().previousBackStackEntry?.destination?.id
-        val parentFile = FileController.getParentFile(currentFile.id)
-        return previousDestinationId != R.id.fileListFragment && parentFile != null
+        val userDrive = UserDrive(driveId = currentFile.driveId, sharedWithMe = isSharedWithMe)
+        val isOpenedFromFolderList = previousDestinationId == R.id.fileListFragment
+                || previousDestinationId == R.id.sharedWithMeFragment
+        return !isOpenedFromFolderList && resolveFileParent(currentFile, userDrive) != null
     }
 
     private fun openAddFileBottom() {

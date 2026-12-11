@@ -63,7 +63,7 @@ import com.infomaniak.drive.utils.AccountUtils
 import com.infomaniak.drive.utils.DrivePermissions
 import com.infomaniak.drive.utils.IOFile
 import com.infomaniak.drive.utils.Utils.openWith
-import com.infomaniak.drive.utils.navigateToParentFolder
+import com.infomaniak.drive.utils.navigateToFileParent
 import com.infomaniak.drive.utils.observeCopyToDriveResult
 import com.infomaniak.drive.utils.openKSuiteUpgradeBottomSheet
 import com.infomaniak.drive.utils.openWith
@@ -192,7 +192,7 @@ class FileInfoActionsBottomSheetDialog : EdgeToEdgeBottomSheetDialog(), FileInfo
     }
 
     override fun goToFolder() {
-        FileController.getParentFile(currentFile.id)?.let { folder -> navigateToParentFolder(folder.id, mainViewModel) }
+        navigateToFileParent(currentFile, mainViewModel, navigationArgs.userDrive)
     }
 
     override fun dropBoxClicked(isDropBox: Boolean, canCreateDropbox: Boolean, drive: Drive) {
