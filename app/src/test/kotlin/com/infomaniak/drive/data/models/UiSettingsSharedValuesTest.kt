@@ -1,7 +1,19 @@
 /*
  * Infomaniak kDrive - Android
  * Copyright (C) 2026 Infomaniak Network SA
- * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 package com.infomaniak.drive.data.models
 
@@ -39,8 +51,8 @@ class UiSettingsSharedValuesTest {
 
     // Exercise the migrated delegates without initializing Android UI/manufacturer state.
     private class StoredSettings(override val sharedPreferences: SharedPreferences) : SharedValues {
-        var sortType by sharedValue("sortType", SortType.NAME_AZ)
-        var syncSettingsDate by sharedValue("syncSettingsDate", SavePicturesDate.SINCE_NOW)
+        var sortType by caseInsensitiveEnumSharedValue("sortType", SortType.NAME_AZ)
+        var syncSettingsDate by caseInsensitiveEnumSharedValue("syncSettingsDate", SavePicturesDate.SINCE_NOW)
         var lastVisitedRootFileTreeCategory by sharedValueWithOrdinal<RootFileTreeCategory>("lastVisitedRootFileTreeCategory", null)
         var recentSearches by sharedValue("recentSearches", emptyList())
         var accessTokenApiCallRecord by sharedValue<ApiCallRecord>("accessTokenApiCallRecord", null)
@@ -109,5 +121,15 @@ class UiSettingsSharedValuesTest {
         values["syncSettingsDate"] = "removed-date"
         assertEquals(SortType.NAME_AZ, settings.sortType)
         assertEquals(SavePicturesDate.SINCE_NOW, settings.syncSettingsDate)
+    }
+
+    @Test
+    fun `decodes stored enum names case insensitively like Legacy`() {
+        values["sortType"] = "name_Za"
+        values["syncSettingsDate"] = "since_forever"
+        val settings = StoredSettings(preferences)
+
+        assertEquals(SortType.NAME_ZA, settings.sortType)
+        assertEquals(SavePicturesDate.SINCE_FOREVER, settings.syncSettingsDate)
     }
 }
