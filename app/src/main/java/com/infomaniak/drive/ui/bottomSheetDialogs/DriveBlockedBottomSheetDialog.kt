@@ -20,7 +20,7 @@ package com.infomaniak.drive.ui.bottomSheetDialogs
 import android.os.Bundle
 import android.view.View
 import androidx.navigation.fragment.navArgs
-import com.infomaniak.core.legacy.utils.UtilsUi.openUrl
+import com.infomaniak.core.common.extensions.openUrl
 import com.infomaniak.core.common.utils.format
 import com.infomaniak.core.ui.view.utils.toPx
 import com.infomaniak.drive.R
@@ -46,7 +46,7 @@ class DriveBlockedBottomSheetDialog : InformationBottomSheetDialog() {
         description.text = resources.getQuantityString(R.plurals.driveBlockedDescription, 1, drive.getUpdatedAt().format())
         actionButton.apply {
             setText(R.string.buttonRenew)
-            setOnClickListener { requireContext().openUrl(ApiRoutes.renewDrive(drive.accountId)) }
+            setOnClickListener { requireContext().openUrl(ApiRoutes.renewDrive(drive.accountId), openInNewTask = true) }
         }
         secondaryActionButton.setText(R.string.buttonClose)
     }

@@ -43,10 +43,10 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.work.WorkInfo
 import com.google.android.material.appbar.CollapsingToolbarLayout
 import com.google.android.material.appbar.MaterialToolbar
+import com.infomaniak.core.fragmentnavigation.navigateWithLegacyCurrentClassName
 import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.core.legacy.utils.Utils.createRefreshTimer
 import com.infomaniak.core.legacy.utils.getBackNavigationResult
-import com.infomaniak.core.legacy.utils.safeNavigate
 import com.infomaniak.core.legacy.utils.setPagination
 import com.infomaniak.core.sentry.SentryLog
 import com.infomaniak.core.ui.view.extension.hideProgressCatching
@@ -565,7 +565,7 @@ open class FileListFragment : MultiSelectFragment(
                     hideActions = this.isActionMenuHidden,
                     shouldShowSmallFab = navigationArgs.shouldShowSmallFab,
                 ).toBundle()
-                safeNavigate(R.id.fileInfoActionsBottomSheetDialog, bundle, currentClassName = homeClassName())
+                navigateWithLegacyCurrentClassName(R.id.fileInfoActionsBottomSheetDialog, bundle, currentClassName = homeClassName())
             }
 
             adapter = this

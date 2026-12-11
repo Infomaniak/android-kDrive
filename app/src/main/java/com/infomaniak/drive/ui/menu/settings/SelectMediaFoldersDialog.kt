@@ -25,7 +25,7 @@ import android.view.ViewGroup
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
-import com.infomaniak.core.legacy.utils.safeBinding
+import com.infomaniak.core.fragmentnavigation.safeBinding
 import com.infomaniak.core.legacy.views.DividerItemDecorator
 import com.infomaniak.drive.R
 import com.infomaniak.drive.databinding.FragmentBottomSheetSelectMediaFoldersBinding

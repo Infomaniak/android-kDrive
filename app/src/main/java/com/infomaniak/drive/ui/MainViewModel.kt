@@ -37,7 +37,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkQuery
 import com.infomaniak.core.auth.networking.AuthHttpClientProvider
-import com.infomaniak.core.legacy.utils.SingleLiveEvent
+import com.infomaniak.core.livedata.SingleLiveEvent
 import com.infomaniak.core.network.NetworkAvailability
 import com.infomaniak.core.network.models.ApiResponse
 import com.infomaniak.core.network.models.ApiResponseStatus

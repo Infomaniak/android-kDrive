@@ -39,8 +39,8 @@ import com.google.android.material.button.MaterialButton
 import com.infomaniak.core.common.extensions.isNightModeEnabled
 import com.infomaniak.core.common.extensions.lightStatusBar
 import com.infomaniak.core.common.utils.format
+import com.infomaniak.core.fragmentnavigation.safeBinding
 import com.infomaniak.core.legacy.utils.context
-import com.infomaniak.core.legacy.utils.safeBinding
 import com.infomaniak.core.ui.view.extension.setMargins
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.api.ApiRoutes

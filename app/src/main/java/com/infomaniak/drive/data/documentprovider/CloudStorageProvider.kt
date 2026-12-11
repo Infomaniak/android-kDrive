@@ -39,9 +39,9 @@ import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.core.os.bundleOf
 import com.infomaniak.core.common.cancellable
-import com.infomaniak.core.legacy.utils.NotificationUtilsCore
 import com.infomaniak.core.network.api.ApiController
 import com.infomaniak.core.network.models.ApiResponse
+import com.infomaniak.core.notifications.PENDING_INTENT_FLAGS
 import com.infomaniak.core.notifications.cancelNotification
 import com.infomaniak.core.notifications.notifyCompat
 import com.infomaniak.core.sentry.SentryLog
@@ -808,7 +808,7 @@ class CloudStorageProvider : DocumentsProvider() {
                                 Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
                                 "package:${context.packageName}".toUri(),
                             ),
-                            NotificationUtilsCore.PENDING_INTENT_FLAGS,
+                            PENDING_INTENT_FLAGS,
                         ),
                     )
                     NotificationManagerCompat.from(context).notifyCompat(syncPermissionNotifId, this)

@@ -21,7 +21,7 @@ import android.os.Bundle
 import android.view.View
 import androidx.core.view.isGone
 import androidx.navigation.fragment.navArgs
-import com.infomaniak.core.legacy.utils.UtilsUi.openUrl
+import com.infomaniak.core.common.extensions.openUrl
 import com.infomaniak.core.ui.view.utils.toPx
 import com.infomaniak.drive.KDRIVE_WEBAPP
 import com.infomaniak.drive.R
@@ -44,7 +44,7 @@ class DriveMaintenanceBottomSheetDialog : InformationBottomSheetDialog() {
             description.text = getString(R.string.maintenanceAsleepDescription)
             secondaryActionButton.apply {
                 setText(R.string.maintenanceWakeUpButton)
-                setOnClickListener { context.openUrl(KDRIVE_WEBAPP) }
+                setOnClickListener { context.openUrl(KDRIVE_WEBAPP, openInNewTask = true) }
             }
         } else {
             title.text = resources.getQuantityString(R.plurals.driveMaintenanceTitle, 1, navigationArgs.driveName)

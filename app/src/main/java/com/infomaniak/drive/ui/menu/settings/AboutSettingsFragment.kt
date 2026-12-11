@@ -27,9 +27,9 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
+import com.infomaniak.core.common.extensions.openUrl
+import com.infomaniak.core.fragmentnavigation.safeBinding
 import com.infomaniak.core.fragmentnavigation.safelyNavigate
-import com.infomaniak.core.legacy.utils.UtilsUi.openUrl
-import com.infomaniak.core.legacy.utils.safeBinding
 import com.infomaniak.drive.BuildConfig
 import com.infomaniak.drive.R
 import com.infomaniak.drive.databinding.FragmentSettingsAboutBinding
@@ -59,7 +59,7 @@ class AboutSettingsFragment : Fragment() {
         }
 
         privacyLayout.setOnClickListener {
-            requireContext().openUrl(GDPR_URL)
+            requireContext().openUrl(GDPR_URL, openInNewTask = true)
         }
 
         settingsDataManagement.setOnClickListener {
@@ -67,15 +67,15 @@ class AboutSettingsFragment : Fragment() {
         }
 
         sourceCodeLayout.setOnClickListener {
-            requireContext().openUrl(GITHUB_URL)
+            requireContext().openUrl(GITHUB_URL, openInNewTask = true)
         }
 
         librariesLayout.setOnClickListener {
-            requireContext().openUrl(LICENSES_URL)
+            requireContext().openUrl(LICENSES_URL, openInNewTask = true)
         }
 
         licenseLayout.setOnClickListener {
-            requireContext().openUrl(GPL_LICENSE_URL)
+            requireContext().openUrl(GPL_LICENSE_URL, openInNewTask = true)
         }
 
         appVersionLayout.description = "v ${BuildConfig.VERSION_NAME} build ${BuildConfig.VERSION_CODE}"

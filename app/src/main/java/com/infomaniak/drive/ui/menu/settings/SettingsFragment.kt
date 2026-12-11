@@ -36,14 +36,14 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.infomaniak.core.auth.room.UserDatabase
 import com.infomaniak.core.bugtracker.BugTrackerActivity
 import com.infomaniak.core.bugtracker.BugTrackerActivityArgs
+import com.infomaniak.core.common.extensions.openUrl
 import com.infomaniak.core.crossapplogin.back.CrossAppLogin
+import com.infomaniak.core.fragmentnavigation.safeBinding
 import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.core.ksuite.myksuite.ui.data.MyKSuiteData
 import com.infomaniak.core.ksuite.ui.utils.MatomoKSuite
-import com.infomaniak.core.legacy.utils.UtilsUi.openUrl
 import com.infomaniak.core.legacy.utils.getBackNavigationResult
 import com.infomaniak.core.legacy.utils.openAppNotificationSettings
-import com.infomaniak.core.legacy.utils.safeBinding
 import com.infomaniak.core.network.AUTOLOG_URL
 import com.infomaniak.core.network.ApiEnvironment
 import com.infomaniak.core.network.TERMINATE_ACCOUNT_URL
@@ -234,7 +234,7 @@ class SettingsFragment : Fragment() {
             }.also(::startActivity)
         } else {
             trackSettingsEvent(MatomoName.Feedback)
-            context?.openUrl(requireContext().getString(R.string.urlUserReportAndroid))
+            context?.openUrl(requireContext().getString(R.string.urlUserReportAndroid), openInNewTask = true)
         }
     }
 

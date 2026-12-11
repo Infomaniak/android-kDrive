@@ -20,7 +20,7 @@ package com.infomaniak.drive.ui.login
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import com.infomaniak.core.common.extensions.isNightModeEnabled
-import com.infomaniak.core.legacy.utils.UtilsUi.openUrl
+import com.infomaniak.core.common.extensions.openUrl
 import com.infomaniak.core.twofactorauth.front.TwoFactorAuthApprovalAutoManagedBottomSheet
 import com.infomaniak.core.twofactorauth.front.addComposeOverlay
 import com.infomaniak.drive.R
@@ -46,7 +46,7 @@ class NoDriveActivity : AppCompatActivity() {
         noDriveIconLayout.icon.setImageResource(R.drawable.ic_no_drive)
 
         noDriveActionButton.setOnClickListener {
-            openUrl(ApiRoutes.orderDrive())
+            openUrl(ApiRoutes.orderDrive(), openInNewTask = true)
             onBackPressed()
         }
         anotherProfileButton.setOnClickListener { onBackPressed() }

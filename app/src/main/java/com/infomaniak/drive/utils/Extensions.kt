@@ -75,10 +75,10 @@ import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import com.infomaniak.core.auth.models.user.User
 import com.infomaniak.core.coil.loadAvatar
+import com.infomaniak.core.common.extensions.openUrl
 import com.infomaniak.core.common.utils.isEmailRfc5321Compliant
 import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.core.ksuite.ui.utils.MatomoKSuite
-import com.infomaniak.core.legacy.utils.UtilsUi.openUrl
 import com.infomaniak.core.legacy.utils.context
 import com.infomaniak.core.login.InfomaniakLogin
 import com.infomaniak.core.network.LOGIN_ENDPOINT_URL
@@ -396,7 +396,7 @@ fun OneTimeWorkRequest.Builder.setExpeditedIfAvailable() = apply {
 
 fun Context.openSupport() {
     ShortcutManagerCompat.reportShortcutUsed(this, Shortcuts.FEEDBACK.id)
-    openUrl(SUPPORT_URL)
+    openUrl(SUPPORT_URL, openInNewTask = true)
 }
 
 fun Context.shareFile(getUriToShare: () -> Uri?) {

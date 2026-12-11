@@ -183,6 +183,7 @@ dependencies {
     implementation(core.infomaniak.core.ksuite.myksuite)
     implementation(core.infomaniak.core.ksuite.pro)
     implementation(core.infomaniak.core.ktor)
+    implementation("com.infomaniak.core:LiveData")
     implementation(core.infomaniak.core.matomo)
     implementation(core.infomaniak.core.network)
     implementation(core.infomaniak.core.notifications)

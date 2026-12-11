@@ -21,13 +21,13 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationCompat
-import com.infomaniak.core.legacy.utils.NotificationUtilsCore
+import com.infomaniak.core.notifications.buildNotification
 import com.infomaniak.core.twofactorauth.back.notifications.TwoFactorAuthNotifications
 import com.infomaniak.drive.R
 import com.infomaniak.core.notifications.buildNotificationChannel as buildCoreNotificationChannel
 import com.infomaniak.core.notifications.createNotificationChannels as createCoreNotificationChannels
 
-object NotificationUtils : NotificationUtilsCore() {
+object NotificationUtils {
 
     const val UPLOAD_SERVICE_ID = 1
     const val UPLOAD_STATUS_ID = 2

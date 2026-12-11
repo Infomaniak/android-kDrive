@@ -22,11 +22,11 @@ import android.os.Bundle
 import androidx.core.view.isGone
 import androidx.lifecycle.lifecycleScope
 import com.infomaniak.core.common.extensions.isNightModeEnabled
-import com.infomaniak.core.legacy.utils.UtilsUi.openUrl
+import com.infomaniak.core.common.extensions.openUrl
+import com.infomaniak.core.common.utils.format
 import com.infomaniak.core.twofactorauth.front.TwoFactorAuthApprovalAutoManagedBottomSheet
 import com.infomaniak.core.twofactorauth.front.addComposeOverlay
 import com.infomaniak.core.ui.view.edgetoedge.EdgeToEdgeActivity
-import com.infomaniak.core.common.utils.format
 import com.infomaniak.drive.KDRIVE_WEBAPP
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.api.ApiRoutes
@@ -85,12 +85,12 @@ class MaintenanceActivity : EdgeToEdgeActivity() {
                     firstDrive == null -> isGone = true
                     firstDrive.isAsleep -> {
                         noDriveActionButton.text = getString(R.string.maintenanceWakeUpButton)
-                        setOnClickListener { openUrl(KDRIVE_WEBAPP) }
+                        setOnClickListener { openUrl(KDRIVE_WEBAPP, openInNewTask = true) }
                     }
                     firstDrive.isTechnicalMaintenance -> isGone = true
                     else -> {
                         noDriveActionButton.text = getString(R.string.buttonRenew)
-                        setOnClickListener { openUrl(ApiRoutes.renewDrive(firstDrive.accountId)) }
+                        setOnClickListener { openUrl(ApiRoutes.renewDrive(firstDrive.accountId), openInNewTask = true) }
                     }
                 }
             }
