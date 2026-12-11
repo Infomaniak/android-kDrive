@@ -35,12 +35,11 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.infomaniak.core.coil.loadAvatar
 import com.infomaniak.core.common.FormatterFileSize.formatShortFileSize
 import com.infomaniak.core.common.observe
+import com.infomaniak.core.fragmentnavigation.safeBinding
 import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.core.ksuite.data.KSuite
-import com.infomaniak.core.legacy.utils.safeBinding
 import com.infomaniak.drive.MatomoDrive.MatomoName
 import com.infomaniak.drive.R
-import com.infomaniak.core.common.R as RCore
 import com.infomaniak.drive.data.cache.DriveInfosController
 import com.infomaniak.drive.databinding.FragmentMenuBinding
 import com.infomaniak.drive.ui.MenuViewModel
@@ -48,6 +47,7 @@ import com.infomaniak.drive.utils.AccountUtils
 import com.infomaniak.drive.utils.Utils.OTHER_ROOT_ID
 import com.infomaniak.drive.utils.openKSuiteUpgradeBottomSheet
 import com.infomaniak.drive.utils.openSupport
+import com.infomaniak.core.common.R as RCore
 
 class MenuFragment : Fragment() {
 

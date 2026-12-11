@@ -32,6 +32,7 @@ kDrive for Android includes the following third-party libraries in the distribut
 | [Google Play App Update](https://developer.android.com/guide/playcore/in-app-updates) | [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
 | [Google Play Review](https://developer.android.com/guide/playcore/in-app-review) | [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
 | [GravitySnapHelper](https://github.com/rubensousa/GravitySnapHelper) | [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
+| [Infomaniak Core LiveData](https://github.com/Infomaniak/android-core/tree/main/LiveData) | [GNU General Public License v3.0](https://www.gnu.org/licenses/gpl-3.0.html) |
 | [Kotlin](https://kotlinlang.org/) | [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
 | [Kotlinx Coroutines](https://github.com/Kotlin/kotlinx.coroutines) | [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
 | [Kotlinx Serialization](https://github.com/Kotlin/kotlinx.serialization) | [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) |

@@ -19,7 +19,7 @@ package com.infomaniak.drive.data.cache
 
 import android.content.Context
 import com.infomaniak.core.auth.networking.AuthHttpClientProvider
-import com.infomaniak.core.legacy.utils.removeAccents
+import com.infomaniak.core.common.extensions.removeAccents
 import com.infomaniak.core.network.models.ApiResponse
 import com.infomaniak.core.network.models.exceptions.NetworkException
 import com.infomaniak.core.sentry.SentryLog
@@ -58,8 +58,8 @@ import io.realm.exceptions.RealmPrimaryKeyConstraintException
 import io.realm.kotlin.oneOf
 import io.realm.kotlin.toFlow
 import io.sentry.Sentry
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.invoke

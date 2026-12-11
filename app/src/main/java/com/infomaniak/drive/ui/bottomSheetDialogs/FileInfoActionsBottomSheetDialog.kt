@@ -30,10 +30,10 @@ import androidx.lifecycle.Observer
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
+import com.infomaniak.core.fragmentnavigation.navigateWithLegacyCurrentClassName
+import com.infomaniak.core.fragmentnavigation.safeBinding
 import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.core.legacy.utils.getBackNavigationResult
-import com.infomaniak.core.legacy.utils.safeBinding
-import com.infomaniak.core.legacy.utils.safeNavigate
 import com.infomaniak.core.legacy.utils.setBackNavigationResult
 import com.infomaniak.core.legacy.utils.whenResultIsOk
 import com.infomaniak.core.network.utils.ApiErrorCode.Companion.translateError
@@ -436,7 +436,7 @@ class FileInfoActionsBottomSheetDialog : EdgeToEdgeBottomSheetDialog(), FileInfo
             currentClassName: String? = null,
         ) {
             val args = SelectCategoriesFragmentArgs(CategoriesUsageMode.MANAGED_CATEGORIES, filesIds, userDrive = userDrive)
-            safeNavigate(R.id.selectCategoriesFragment, args.toBundle(), currentClassName = currentClassName)
+            navigateWithLegacyCurrentClassName(R.id.selectCategoriesFragment, args.toBundle(), currentClassName = currentClassName)
         }
 
         fun Fragment.openColorFolderBottomSheetDialog(color: String?) {

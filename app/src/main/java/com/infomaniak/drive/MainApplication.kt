@@ -44,9 +44,9 @@ import com.infomaniak.core.common.AssociatedUserDataCleanable
 import com.infomaniak.core.common.extensions.clearStack
 import com.infomaniak.core.crossapplogin.back.internal.deviceinfo.DeviceInfoUpdateManager
 import com.infomaniak.core.inappupdate.AppUpdateScheduler
-import com.infomaniak.core.legacy.utils.NotificationUtilsCore.Companion.PENDING_INTENT_FLAGS
 import com.infomaniak.core.network.NetworkConfiguration
 import com.infomaniak.core.network.networking.HttpClientConfig
+import com.infomaniak.core.notifications.PENDING_INTENT_FLAGS
 import com.infomaniak.core.notifications.notifyCompat
 import com.infomaniak.core.sentry.SentryConfig.configureSentry
 import com.infomaniak.core.twofactorauth.back.TwoFactorAuthManager

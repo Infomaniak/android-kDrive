@@ -18,7 +18,7 @@
 package com.infomaniak.drive.ui.fileList
 
 import androidx.lifecycle.ViewModel
-import com.infomaniak.core.legacy.utils.SingleLiveEvent
+import com.infomaniak.core.livedata.SingleLiveEvent
 import com.infomaniak.drive.data.models.ExtensionType
 import com.infomaniak.drive.data.models.SearchCategoriesOwnershipFilter
 import com.infomaniak.drive.data.models.SearchDateFilter

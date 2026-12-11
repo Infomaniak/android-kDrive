@@ -33,8 +33,8 @@ import coil3.imageLoader
 import coil3.request.ErrorResult
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
+import com.infomaniak.core.fragmentnavigation.safeBinding
 import com.infomaniak.core.legacy.utils.Utils.createRefreshTimer
-import com.infomaniak.core.legacy.utils.safeBinding
 import com.infomaniak.drive.MainApplication
 import com.infomaniak.drive.data.api.ApiRoutes
 import com.infomaniak.drive.data.models.coil.ImageLoaderType

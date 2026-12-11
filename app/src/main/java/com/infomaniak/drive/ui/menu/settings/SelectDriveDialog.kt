@@ -24,7 +24,7 @@ import android.view.ViewGroup
 import android.widget.PopupWindow
 import androidx.core.view.isVisible
 import androidx.fragment.app.activityViewModels
-import com.infomaniak.core.legacy.utils.safeBinding
+import com.infomaniak.core.fragmentnavigation.safeBinding
 import com.infomaniak.drive.databinding.FragmentBottomSheetSelectDriveBinding
 import com.infomaniak.drive.databinding.PopupSelectUserBinding
 import com.infomaniak.drive.ui.menu.UserAdapter

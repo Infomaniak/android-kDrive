@@ -22,7 +22,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.view.isVisible
-import com.infomaniak.core.legacy.utils.safeBinding
+import com.infomaniak.core.fragmentnavigation.safeBinding
 import com.infomaniak.drive.R
 import com.infomaniak.drive.databinding.FragmentPreviewOthersBinding
 import com.infomaniak.drive.ui.BasePreviewSliderFragment.Companion.openWithClicked

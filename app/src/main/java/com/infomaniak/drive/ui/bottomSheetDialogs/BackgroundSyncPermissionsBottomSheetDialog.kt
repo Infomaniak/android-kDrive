@@ -36,8 +36,8 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.infomaniak.core.common.cancellable
-import com.infomaniak.core.legacy.utils.UtilsUi.openUrl
-import com.infomaniak.core.legacy.utils.safeBinding
+import com.infomaniak.core.common.extensions.openUrl
+import com.infomaniak.core.fragmentnavigation.safeBinding
 import com.infomaniak.core.ui.view.edgetoedge.EdgeToEdgeBottomSheetDialog
 import com.infomaniak.drive.BuildConfig
 import com.infomaniak.drive.data.models.UiSettings
@@ -77,7 +77,7 @@ class BackgroundSyncPermissionsBottomSheetDialog : EdgeToEdgeBottomSheetDialog()
             allowBackgroundSyncSwitch.setOnCheckedChangeListener { _, isChecked -> setAllowBackgroundSyncSwitch(isChecked) }
             hasDoneNecessaryCheckbox.setOnCheckedChangeListener { _, isChecked -> hasDoneNecessary = isChecked }
             actionButton.setOnClickListener { dismiss() }
-            openGuideButton.setOnClickListener { context?.openUrl(SUPPORT_FAQ_BACKGROUND_FUNCTIONING_URL) }
+            openGuideButton.setOnClickListener { context?.openUrl(SUPPORT_FAQ_BACKGROUND_FUNCTIONING_URL, openInNewTask = true) }
         }
     }
 

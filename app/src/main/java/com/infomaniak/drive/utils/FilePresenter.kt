@@ -27,8 +27,8 @@ import com.dd.plist.NSString
 import com.dd.plist.PropertyListParser
 import com.infomaniak.core.common.cancellable
 import com.infomaniak.core.common.extensions.capitalizeFirstChar
+import com.infomaniak.core.common.extensions.openUrl
 import com.infomaniak.core.fragmentnavigation.safelyNavigate
-import com.infomaniak.core.legacy.utils.UtilsUi.openUrl
 import com.infomaniak.core.sentry.SentryLog
 import com.infomaniak.core.ui.view.utils.SnackbarUtils.showSnackbar
 import com.infomaniak.drive.MatomoDrive.MatomoCategory
@@ -161,7 +161,7 @@ object FilePresenter {
             }
         }
 
-        if (url.isValidUrl()) openUrl(url) else throw Exception("It's not a valid url")
+        if (url.isValidUrl()) openUrl(url, openInNewTask = true) else throw Exception("It's not a valid url")
     }
 
     private fun getUrlFromUrlFile(context: Context, uri: Uri): String {

@@ -28,8 +28,6 @@ import androidx.navigation.navGraphViewModels
 import com.google.android.material.datepicker.CalendarConstraints
 import com.google.android.material.datepicker.DateValidatorPointBackward
 import com.google.android.material.datepicker.MaterialDatePicker
-import com.infomaniak.core.legacy.utils.safeBinding
-import com.infomaniak.core.ui.view.edgetoedge.EdgeToEdgeBottomSheetDialog
 import com.infomaniak.core.common.utils.FORMAT_DATE_CLEAR_MONTH_DAY_ONE_CHAR
 import com.infomaniak.core.common.utils.FORMAT_DATE_SHORT_DAY_ONE_CHAR
 import com.infomaniak.core.common.utils.day
@@ -38,6 +36,8 @@ import com.infomaniak.core.common.utils.format
 import com.infomaniak.core.common.utils.month
 import com.infomaniak.core.common.utils.startOfTheDay
 import com.infomaniak.core.common.utils.year
+import com.infomaniak.core.fragmentnavigation.safeBinding
+import com.infomaniak.core.ui.view.edgetoedge.EdgeToEdgeBottomSheetDialog
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.models.SearchDateFilter
 import com.infomaniak.drive.data.models.SearchDateFilter.DateFilterKey
