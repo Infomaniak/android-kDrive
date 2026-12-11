@@ -22,7 +22,6 @@ import com.infomaniak.drive.data.models.UserDrive
 import com.infomaniak.drive.data.models.file.SpecialFolder.SharedWithMe
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Test
 
 class FileParentNavigationTest {
@@ -35,8 +34,7 @@ class FileParentNavigationTest {
             error("An ordinary file's parent must not depend on the cache")
         }
 
-        assertEquals(42, parent?.id)
-        assertEquals(2, parent?.driveId)
+        assertEquals(FileParentDestination(id = 42, name = "", driveId = 2), parent)
     }
 
     @Test
@@ -60,7 +58,7 @@ class FileParentNavigationTest {
             sharedRoot
         }
 
-        assertSame(sharedRoot, parent)
+        assertEquals(FileParentDestination(id = SharedWithMe.id, name = "", driveId = 2), parent)
     }
 
     @Test
@@ -69,7 +67,7 @@ class FileParentNavigationTest {
         val userDrive = UserDrive(userId = 1, driveId = 2, sharedWithMe = true)
         val sharedFolder = File(id = 42, name = "Shared folder", driveId = 2)
 
-        assertSame(sharedFolder, resolveFileParent(file, userDrive) { _, source ->
+        assertEquals(FileParentDestination(id = 42, name = "Shared folder", driveId = 2), resolveFileParent(file, userDrive) { _, source ->
             assertEquals(userDrive, source)
             sharedFolder
         })

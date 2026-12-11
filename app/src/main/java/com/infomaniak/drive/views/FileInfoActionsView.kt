@@ -281,7 +281,12 @@ class FileInfoActionsView @JvmOverloads constructor(
         val userDrive = UserDrive(driveId = currentFile.driveId, sharedWithMe = isSharedWithMe)
         val isOpenedFromFolderList = previousDestinationId == R.id.fileListFragment
                 || previousDestinationId == R.id.sharedWithMeFragment
-        return !isOpenedFromFolderList && resolveFileParent(currentFile, userDrive) != null
+        val hasParent = if (isSharedWithMe) {
+            resolveFileParent(currentFile, userDrive) != null
+        } else {
+            currentFile.parentId > 0
+        }
+        return !isOpenedFromFolderList && hasParent
     }
 
     private fun openAddFileBottom() {
