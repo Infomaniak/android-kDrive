@@ -20,9 +20,10 @@ package com.infomaniak.drive.data.models
 import android.content.Context
 import androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
 import com.infomaniak.core.auth.AccessTokenUsageInterceptor.ApiCallRecord
-import com.infomaniak.core.legacy.utils.SharedValues
-import com.infomaniak.core.legacy.utils.sharedValue
-import com.infomaniak.core.legacy.utils.sharedValueWithOrdinal
+import com.infomaniak.core.common.utils.enumValueOfOrNull
+import com.infomaniak.core.sharedvalues.SharedValues
+import com.infomaniak.core.sharedvalues.sharedValue
+import com.infomaniak.core.sharedvalues.sharedValueWithOrdinal
 import com.infomaniak.core.sharedvalues.transaction
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.models.File.SortType
@@ -30,6 +31,8 @@ import com.infomaniak.drive.data.models.SyncSettings.SavePicturesDate
 import com.infomaniak.drive.ui.bottomSheetDialogs.BackgroundSyncPermissionsBottomSheetDialog.Companion.manufacturerWarning
 import com.infomaniak.drive.ui.home.RootFileTreeCategory
 import com.infomaniak.drive.utils.Utils
+import kotlin.properties.ReadWriteProperty
+import kotlin.reflect.KProperty
 
 class UiSettings(context: Context) : SharedValues {
 
@@ -62,9 +65,9 @@ class UiSettings(context: Context) : SharedValues {
     var mustDisplayBatteryDialog by sharedValue("mustDisplayBatteryDialog", manufacturerWarning)
     var nightMode by sharedValue("nightMode", MODE_NIGHT_FOLLOW_SYSTEM)
     var recentSearches by sharedValue("recentSearches", emptyList())
-    var sortType by sharedValue("sortType", SortType.NAME_AZ)
+    var sortType by caseInsensitiveEnumSharedValue("sortType", SortType.NAME_AZ)
     var accessTokenApiCallRecord by sharedValue<ApiCallRecord>("accessTokenApiCallRecord", null)
-    var syncSettingsDate by sharedValue("syncSettingsDate", SavePicturesDate.SINCE_NOW)
+    var syncSettingsDate by caseInsensitiveEnumSharedValue("syncSettingsDate", SavePicturesDate.SINCE_NOW)
     var isMatomoTrackingEnabled by sharedValue("isMatomoTrackingEnabled", true)
     var isSentryTrackingEnabled by sharedValue("isSentryTrackingEnabled", true)
 
@@ -77,5 +80,22 @@ class UiSettings(context: Context) : SharedValues {
     companion object {
 
         private const val SHARED_PREFS_NAME = "UISettings"
+    }
+}
+
+/**
+ * Same storage format as Core's enum `sharedValue`, but stored names are decoded case-insensitively
+ * like the former Legacy implementation, to keep reading values persisted by previous app versions.
+ */
+internal inline fun <reified E : Enum<E>> SharedValues.caseInsensitiveEnumSharedValue(
+    key: String,
+    defaultValue: E,
+): ReadWriteProperty<Any, E> = object : ReadWriteProperty<Any, E> {
+    override fun getValue(thisRef: Any, property: KProperty<*>): E {
+        return enumValueOfOrNull<E>(sharedPreferences.getString(key, defaultValue.name)?.uppercase()) ?: defaultValue
+    }
+
+    override fun setValue(thisRef: Any, property: KProperty<*>, value: E) {
+        sharedPreferences.transaction { putString(key, value.name) }
     }
 }
