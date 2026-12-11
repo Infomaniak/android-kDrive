@@ -91,6 +91,7 @@ import com.infomaniak.drive.MatomoDrive.trackShareRightsEvent
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.api.ApiRoutes
 import com.infomaniak.drive.data.cache.DriveInfosController
+import com.infomaniak.drive.data.cache.FileController
 import com.infomaniak.drive.data.models.DriveUser
 import com.infomaniak.drive.data.models.File
 import com.infomaniak.drive.data.models.FileCategory
@@ -99,6 +100,7 @@ import com.infomaniak.drive.data.models.Shareable
 import com.infomaniak.drive.data.models.UserDrive
 import com.infomaniak.drive.data.models.drive.Category
 import com.infomaniak.drive.data.models.drive.Drive
+import com.infomaniak.drive.data.models.file.SpecialFolder.SharedWithMe
 import com.infomaniak.drive.databinding.ItemUserBinding
 import com.infomaniak.drive.databinding.LayoutNoNetworkSmallBinding
 import com.infomaniak.drive.databinding.LayoutSwitchDriveBinding
@@ -109,13 +111,16 @@ import com.infomaniak.drive.ui.bottomSheetDialogs.NotSupportedExtensionBottomShe
 import com.infomaniak.drive.ui.fileList.FileListFragmentArgs
 import com.infomaniak.drive.ui.fileList.FileListViewModel
 import com.infomaniak.drive.ui.fileList.fileShare.AvailableShareableItemsAdapter
+import com.infomaniak.drive.ui.menu.SharedWithMeFragmentArgs
 import com.infomaniak.drive.utils.FilePresenter.displayFile
 import com.infomaniak.drive.utils.FilePresenter.openFolder
 import com.infomaniak.drive.utils.Utils.Shortcuts
 import handleActionDone
 import io.realm.RealmList
 import io.sentry.Sentry
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -302,11 +307,69 @@ fun Context.openOnlyOfficeActivity(file: File) {
     })
 }
 
-fun Fragment.navigateToParentFolder(folderId: Int, mainViewModel: MainViewModel, userDrive: UserDrive = UserDrive()) {
+fun Fragment.navigateToParentFolder(
+    folderId: Int,
+    mainViewModel: MainViewModel,
+    userDrive: UserDrive = UserDrive(),
+    resolvedFolder: File? = null,
+) {
     with(findNavController()) {
         popBackStack(R.id.homeFragment, false)
         (requireActivity() as MainActivity).clickOnBottomBarFolders()
-        mainViewModel.navigateFileListTo(this, folderId, userDrive, null)
+        mainViewModel.navigateFileListTo(this, folderId, userDrive, null, resolvedFolder)
+    }
+}
+
+internal data class FileParentDestination(val id: Int, val name: String, val driveId: Int)
+
+internal fun resolveFileParent(
+    file: File,
+    userDrive: UserDrive,
+    getCachedParent: (Int, UserDrive) -> File? = FileController::getParentFileByUid,
+): FileParentDestination? {
+    return if (userDrive.sharedWithMe) {
+        getCachedParent(file.id, userDrive)?.let { FileParentDestination(it.id, it.name, file.driveId) }
+    } else {
+        file.parentId.takeIf { it > 0 }?.let { FileParentDestination(it, "", file.driveId) }
+    }
+}
+
+fun Fragment.navigateToFileParent(file: File, mainViewModel: MainViewModel, userDrive: UserDrive) {
+    lifecycleScope.launch {
+        val parent = withContext(Dispatchers.IO) { resolveFileParent(file, userDrive) }
+        if (parent == null) {
+            showSnackbar(R.string.errorFileNotFound)
+            return@launch
+        }
+
+        if (userDrive.sharedWithMe) {
+            safelyNavigate(
+                R.id.sharedWithMeFragment,
+                SharedWithMeFragmentArgs(
+                    folderId = if (parent.id == SharedWithMe.id) Utils.ROOT_ID else parent.id,
+                    folderName = parent.name,
+                    driveId = parent.driveId,
+                    userDrive = userDrive,
+                ).toBundle(),
+            )
+            return@launch
+        }
+
+        if (parent.id <= Utils.ROOT_ID) {
+            navigateToParentFolder(parent.id, mainViewModel, userDrive)
+            return@launch
+        }
+
+        val resolvedFolder = withContext(Dispatchers.IO) {
+            FileController.getFileByUidOrId(parent.id, userDrive)
+                ?: if (mainViewModel.hasNetwork) FileController.getFileDetails(parent.id, userDrive) else null
+        }
+        if (resolvedFolder == null) {
+            showSnackbar(if (mainViewModel.hasNetwork) R.string.errorFileNotFound else R.string.noConnection)
+            return@launch
+        }
+
+        navigateToParentFolder(parent.id, mainViewModel, userDrive, resolvedFolder)
     }
 }
 

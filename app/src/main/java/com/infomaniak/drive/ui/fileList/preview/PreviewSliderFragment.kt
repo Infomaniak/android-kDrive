@@ -56,12 +56,11 @@ import com.infomaniak.drive.ui.fileList.BaseDownloadProgressDialog.DownloadActio
 import com.infomaniak.drive.ui.fileList.ShareLinkViewModel
 import com.infomaniak.drive.ui.fileList.fileDetails.CategoriesUsageMode
 import com.infomaniak.drive.ui.fileList.fileDetails.SelectCategoriesFragment
-import com.infomaniak.drive.ui.menu.SharedWithMeFragmentArgs
 import com.infomaniak.drive.utils.AccountUtils
 import com.infomaniak.drive.utils.IOFile
 import com.infomaniak.drive.utils.Utils.NO_PARENT_FOLDER_ID
 import com.infomaniak.drive.utils.Utils.OFFLINE_PREVIEW_SOURCE_ID
-import com.infomaniak.drive.utils.navigateToParentFolder
+import com.infomaniak.drive.utils.navigateToFileParent
 import com.infomaniak.drive.utils.observeCopyToDriveResult
 import com.infomaniak.drive.utils.openWith
 import com.infomaniak.drive.utils.printPdf
@@ -310,17 +309,7 @@ class PreviewSliderFragment : BasePreviewSliderFragment(), FileInfoActionsView.O
     }
 
     override fun goToFolder() {
-        FileController.getParentFileByUid(currentFile.id, userDrive)?.let { folder ->
-            if (userDrive.sharedWithMe) {
-                safelyNavigate(
-                    R.id.sharedWithMeFragment,
-                    SharedWithMeFragmentArgs(folderId = folder.id, folderName = folder.name, driveId = folder.driveId, userDrive = userDrive)
-                        .toBundle(),
-                )
-            } else {
-                navigateToParentFolder(folder.id, mainViewModel, userDrive)
-            }
-        }
+        navigateToFileParent(currentFile, mainViewModel, userDrive)
     }
 
     override fun sharePublicLink(onActionFinished: () -> Unit) {

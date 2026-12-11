@@ -205,7 +205,13 @@ class MainViewModel(
         }
     }
 
-    fun navigateFileListTo(navController: NavController, fileId: Int, userDrive: UserDrive, subfolderId: Int?) {
+    fun navigateFileListTo(
+        navController: NavController,
+        fileId: Int,
+        userDrive: UserDrive,
+        subfolderId: Int?,
+        resolvedFolder: File? = null,
+    ) {
         // Clear FileListFragment stack
         navController.popBackStack(R.id.rootFilesFragment, false)
 
@@ -219,6 +225,13 @@ class MainViewModel(
             }
             return // Deeplinks could lead us to navigating to the true root
         }
+
+        resolvedFolder
+            ?.takeIf { it.id == fileId && it.driveId == userDrive.driveId }
+            ?.let {
+                navigateFileListTo.postValue(FileListNavigationType.Folder(it))
+                return
+            }
 
         // Emit destination folder id
         viewModelScope.launch(Dispatchers.IO) {

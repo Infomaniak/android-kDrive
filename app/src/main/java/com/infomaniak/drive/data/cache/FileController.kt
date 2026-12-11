@@ -127,8 +127,11 @@ object FileController {
 
     fun getParentFileByUid(fileId: Int, userDrive: UserDrive): File? {
         return getRealmInstance(userDrive).use { realm ->
-            realm.where(File::class.java).equalTo(File::uid.name, "${fileId}_${userDrive.driveId}").findFirst()
-                ?.localParent?.firstOrNull { it.id > 0 }?.let { realm.copyFromRealm(it, 0) }
+            val parents = realm.where(File::class.java).equalTo(File::uid.name, "${fileId}_${userDrive.driveId}").findFirst()
+                ?.localParent
+            val parent = parents?.firstOrNull { it.id > 0 }
+                ?: parents?.firstOrNull { userDrive.sharedWithMe && it.id == SharedWithMe.id }
+            parent?.let { realm.copyFromRealm(it, 0) }
         }
     }
 
