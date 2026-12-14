@@ -23,7 +23,6 @@ import android.os.Parcelable
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import com.infomaniak.core.filetypes.FileType
-import com.infomaniak.core.legacy.utils.contains
 import com.infomaniak.core.sentry.SentryLog
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.cache.DriveInfosController
@@ -557,16 +556,17 @@ open class File(
          * Realm's Github issue: https://github.com/realm/realm-java/issues/7637
          */
         fun File.getFileTypeFromExtension(): ExtensionType {
-            return when (getMimeType()) {
-                in Regex("application/(zip|rar|x-tar|.*compressed|.*archive)") -> ExtensionType.ARCHIVE
-                in Regex("audio/") -> ExtensionType.AUDIO
-                in Regex("image/") -> ExtensionType.IMAGE
-                in Regex("/pdf") -> ExtensionType.PDF
-                in Regex("presentation") -> ExtensionType.PRESENTATION
-                in Regex("spreadsheet|excel|comma-separated-values") -> ExtensionType.SPREADSHEET
-                in Regex("document|text/plain|msword") -> ExtensionType.TEXT
-                in Regex("video/") -> ExtensionType.VIDEO
-                in Regex("text/|application/") -> ExtensionType.CODE
+            val mimeType = getMimeType()
+            return when {
+                Regex("application/(zip|rar|x-tar|.*compressed|.*archive)").containsMatchIn(mimeType) -> ExtensionType.ARCHIVE
+                Regex("audio/").containsMatchIn(mimeType) -> ExtensionType.AUDIO
+                Regex("image/").containsMatchIn(mimeType) -> ExtensionType.IMAGE
+                Regex("/pdf").containsMatchIn(mimeType) -> ExtensionType.PDF
+                Regex("presentation").containsMatchIn(mimeType) -> ExtensionType.PRESENTATION
+                Regex("spreadsheet|excel|comma-separated-values").containsMatchIn(mimeType) -> ExtensionType.SPREADSHEET
+                Regex("document|text/plain|msword").containsMatchIn(mimeType) -> ExtensionType.TEXT
+                Regex("video/").containsMatchIn(mimeType) -> ExtensionType.VIDEO
+                Regex("text/|application/").containsMatchIn(mimeType) -> ExtensionType.CODE
                 else -> if (getFileExtension() == ".${Office.FORM.extension}") ExtensionType.FORM else ExtensionType.UNKNOWN
             }
         }
