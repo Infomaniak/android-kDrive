@@ -94,6 +94,7 @@ import com.infomaniak.drive.MatomoDrive.MatomoName
 import com.infomaniak.drive.MatomoDrive.trackAccountEvent
 import com.infomaniak.drive.MatomoDrive.trackEvent
 import com.infomaniak.drive.MatomoDrive.trackInAppReview
+import com.infomaniak.drive.MatomoDrive.trackNewElementEvent
 import com.infomaniak.drive.MatomoDrive.trackInAppUpdate
 import com.infomaniak.drive.MatomoDrive.trackMyKSuiteEvent
 import com.infomaniak.drive.R
@@ -599,6 +600,7 @@ class MainActivity : BaseActivity() {
                 mainViewModel.mustOpenUploadShortcut = false
                 uploadFilesHelper?.apply {
                     setParentFolder(parentFolder)
+                    trackNewElementEvent(MatomoName.UploadFile)
                     uploadFiles()
                 }
             }

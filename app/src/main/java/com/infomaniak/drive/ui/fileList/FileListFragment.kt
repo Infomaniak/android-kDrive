@@ -56,6 +56,7 @@ import com.infomaniak.core.ui.view.extension.showProgressCatching
 import com.infomaniak.drive.MainApplication
 import com.infomaniak.drive.MatomoDrive.MatomoCategory
 import com.infomaniak.drive.MatomoDrive.MatomoName
+import com.infomaniak.drive.MatomoDrive.toMatomoName
 import com.infomaniak.drive.MatomoDrive.trackEvent
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.api.ApiRepository
@@ -157,6 +158,9 @@ open class FileListFragment : MultiSelectFragment(
     protected open val sortTypeUsage = SortTypeUsage.FILE_LIST
 
     protected open val isActionMenuHidden = false
+
+    // iOS uses fileListFileAction for every file list surface (favorites, shares, offline, recent changes…)
+    protected open val singleFileMatomoCategory = MatomoCategory.FileListFileAction
     var sizeOfOffline: Int = 0
 
     private val noItemsFoldersTitle: Int by lazy {
@@ -564,6 +568,7 @@ open class FileListFragment : MultiSelectFragment(
                     userDrive = UserDrive(driveId = file.driveId, sharedWithMe = fileListViewModel.isSharedWithMe),
                     hideActions = this.isActionMenuHidden,
                     shouldShowSmallFab = navigationArgs.shouldShowSmallFab,
+                    matomoCategory = singleFileMatomoCategory.value,
                 ).toBundle()
                 navigateWithLegacyCurrentClassName(R.id.fileInfoActionsBottomSheetDialog, bundle, currentClassName = homeClassName())
             }
@@ -887,7 +892,7 @@ open class FileListFragment : MultiSelectFragment(
             lifecycleScope.launch {
                 repeatOnLifecycle(State.RESUMED) {
                     getBackNavigationResult<SortType>(SORT_TYPE_OPTION_KEY) { newSortType ->
-                        trackEvent(MatomoCategory.FileList.value, newSortType.name)
+                        trackEvent(MatomoCategory.FileList.value, newSortType.toMatomoName())
                         fileListViewModel.sortType = newSortType
                         _binding?.sortButton?.setText(fileListViewModel.sortType.translation)
 
