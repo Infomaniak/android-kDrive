@@ -70,7 +70,6 @@ class PreviewPDFActivity : EdgeToEdgeActivity(), OnItemClickListener {
         )
     }
 
-    private val navController by lazy { setupNavController() }
     private val navHostFragment by lazy { supportFragmentManager.findFragmentById(R.id.hostFragment) as NavHostFragment }
 
     private val bottomSheetBehavior: BottomSheetBehavior<View>
@@ -90,7 +89,9 @@ class PreviewPDFActivity : EdgeToEdgeActivity(), OnItemClickListener {
                 )
             }
 
-            navController.navigate(R.id.previewPDFFragment)
+            // setGraph already navigates to the start destination (previewPDFFragment) with the arguments,
+            // navigating to it again here would stack a second, arguments-less instance of it
+            setupNavController()
 
             header.setup(onBackClicked = ::finish, onOpenWithClicked = ::openWith)
             header.enableEdgeToEdge(withBottom = false)
