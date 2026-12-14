@@ -36,10 +36,10 @@ import coil3.load
 import com.google.android.material.progressindicator.CircularProgressIndicator
 import com.infomaniak.core.common.FormatterFileSize.formatShortFileSize
 import com.infomaniak.core.legacy.utils.context
-import com.infomaniak.core.legacy.utils.toPx
 import com.infomaniak.core.thumbnails.ThumbnailsUtils.getLocalThumbnail
 import com.infomaniak.core.common.utils.format
 import com.infomaniak.core.ui.view.extension.setMargins
+import com.infomaniak.core.ui.view.utils.toPx
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.api.ApiRoutes
 import com.infomaniak.drive.data.cache.DriveInfosController
@@ -82,7 +82,8 @@ fun ItemFileBinding.setFileItemWithoutCategories(
     displayDate(file)
     displaySize(file)
     filePreview.displayIcon(file, isGrid, progressLayout, imageLoader = imageLoader)
-    iconLayout.setMargins(left = typeFolder.iconHorizontalMargin, right = typeFolder.iconHorizontalMargin)
+    val iconHorizontalMargin = typeFolder.iconHorizontalMarginDp.toPx(iconLayout)
+    iconLayout.setMargins(left = iconHorizontalMargin, right = iconHorizontalMargin)
     displayExternalImport(file, filePreview, fileProgression, fileDate)
 }
 
@@ -261,7 +262,7 @@ fun List<WorkInfo>.activeOfflineWorkForTag(tag: String): WorkInfo? =
     firstOrNull { it.state == WorkInfo.State.RUNNING && tag in it.tags }
         ?: firstOrNull { !it.state.isFinished && tag in it.tags }
 
-enum class TypeFolder(val iconHorizontalMargin: Int) {
-    fileList(10.toPx()),
-    recentFolder(16.toPx()),
+enum class TypeFolder(val iconHorizontalMarginDp: Int) {
+    fileList(10),
+    recentFolder(16),
 }
