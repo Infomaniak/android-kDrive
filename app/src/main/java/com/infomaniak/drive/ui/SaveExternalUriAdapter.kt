@@ -24,7 +24,6 @@ import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView.Adapter
 import androidx.recyclerview.widget.RecyclerView.ViewHolder
-import com.infomaniak.core.legacy.utils.context
 import com.infomaniak.core.ui.view.extension.setMargins
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.models.File
@@ -83,7 +82,7 @@ class SaveExternalUriAdapter(val uris: MutableList<Pair<Uri, String>>) : Adapter
 
     private fun CardviewFileListBinding.onItemClicked(file: File, position: Int) {
         Utils.createPromptNameDialog(
-            context = context,
+            context = root.context,
             title = R.string.buttonRename,
             fieldName = R.string.hintInputFileName,
             positiveButton = R.string.buttonSave,

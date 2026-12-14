@@ -29,7 +29,6 @@ import com.google.android.material.shape.RelativeCornerSize
 import com.google.android.material.shape.ShapeAppearanceModel
 import com.infomaniak.core.auth.models.user.User
 import com.infomaniak.core.coil.loadAvatar
-import com.infomaniak.core.legacy.utils.context
 import com.infomaniak.core.ui.view.utils.toPx
 import com.infomaniak.drive.data.models.File.FolderPermission
 import com.infomaniak.drive.data.models.Permission
@@ -105,7 +104,7 @@ class PermissionsAdapter(
 
     private fun CardviewPermissionBinding.setupDescription(description: Int?) {
         if (description != null) {
-            permissionDescription.text = context.getString(description, AccountUtils.getCurrentDrive()?.name)
+            permissionDescription.text = root.context.getString(description, AccountUtils.getCurrentDrive()?.name)
         } else {
             permissionDescription.isGone = true
         }

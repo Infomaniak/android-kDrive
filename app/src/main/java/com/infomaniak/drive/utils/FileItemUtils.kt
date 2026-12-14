@@ -35,7 +35,6 @@ import coil3.imageLoader
 import coil3.load
 import com.google.android.material.progressindicator.CircularProgressIndicator
 import com.infomaniak.core.common.FormatterFileSize.formatShortFileSize
-import com.infomaniak.core.legacy.utils.context
 import com.infomaniak.core.thumbnails.ThumbnailsUtils.getLocalThumbnail
 import com.infomaniak.core.common.utils.format
 import com.infomaniak.core.ui.view.extension.setMargins
@@ -63,7 +62,7 @@ import kotlinx.coroutines.withContext
 suspend fun ItemFileBinding.setFileItem(
     file: File,
     isGrid: Boolean = false,
-    imageLoader: ImageLoader = context.imageLoader,
+    imageLoader: ImageLoader = root.context.imageLoader,
     typeFolder: TypeFolder = TypeFolder.fileList
 ): Nothing {
     setFileItemWithoutCategories(file = file, typeFolder = typeFolder, isGrid = isGrid, imageLoader)
@@ -74,9 +73,9 @@ fun ItemFileBinding.setFileItemWithoutCategories(
     file: File,
     typeFolder: TypeFolder = TypeFolder.fileList,
     isGrid: Boolean = false,
-    imageLoader: ImageLoader = context.imageLoader,
+    imageLoader: ImageLoader = root.context.imageLoader,
 ) {
-    fileName.text = file.getDisplayName(context)
+    fileName.text = file.getDisplayName(root.context)
     fileFavorite.isVisible = file.isFavorite
     progressLayout.isGone = true
     displayDate(file)
@@ -88,7 +87,7 @@ fun ItemFileBinding.setFileItemWithoutCategories(
 }
 
 suspend fun CardviewFolderGridBinding.setFileItem(file: File, isGrid: Boolean = false): Nothing {
-    fileName.text = file.getDisplayName(context)
+    fileName.text = file.getDisplayName(root.context)
     fileFavorite.isVisible = file.isFavorite
     progressLayout.isGone = true
     filePreview.displayIcon(file, isGrid, progressLayout)
@@ -97,7 +96,7 @@ suspend fun CardviewFolderGridBinding.setFileItem(file: File, isGrid: Boolean = 
 }
 
 suspend fun CardviewFileGridBinding.setFileItem(file: File, isGrid: Boolean = false, imageLoader: ImageLoader): Nothing {
-    fileName.text = file.getDisplayName(context)
+    fileName.text = file.getDisplayName(root.context)
     fileFavorite.isVisible = file.isFavorite
     progressLayout.isGone = true
     filePreview.displayIcon(file, isGrid, progressLayout, filePreview2, imageLoader)
@@ -114,7 +113,7 @@ private fun ItemFileBinding.displayDate(file: File) = fileDate.apply {
 
 private fun ItemFileBinding.displaySize(file: File) {
     file.size?.let {
-        fileSize.text = context.formatShortFileSize(it)
+        fileSize.text = root.context.formatShortFileSize(it)
         fileSeparator.isVisible = true
     } ?: run {
         fileSize.text = ""
@@ -217,7 +216,7 @@ private fun ViewBinding.displayExternalImport(
     filePreview.isInvisible = isImporting
     if (isImporting) {
         val importStatus = if (file.isCancelingImport()) R.string.allCancellationInProgress else R.string.uploadInProgressTitle
-        fileDate?.text = context.resources.getString(importStatus)
+        fileDate?.text = root.context.resources.getString(importStatus)
     }
 }
 

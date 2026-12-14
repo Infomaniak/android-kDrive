@@ -35,7 +35,6 @@ import com.infomaniak.core.common.utils.month
 import com.infomaniak.core.common.utils.year
 import com.infomaniak.core.fragmentnavigation.safeBinding
 import com.infomaniak.core.fragmentnavigation.safelyNavigate
-import com.infomaniak.core.legacy.utils.context
 import com.infomaniak.core.legacy.utils.getBackNavigationResult
 import com.infomaniak.core.ui.view.extension.hideProgressCatching
 import com.infomaniak.core.ui.view.extension.initProgress
@@ -258,7 +257,7 @@ class FileShareLinkSettingsFragment : Fragment() {
         }
         addPasswordDescription.text = getString(
             R.string.shareLinkPasswordRightDescription,
-            context.getString(getTypeName(navigationArgs.isFolder, navigationArgs.isOnlyOfficeFile))
+            root.context.getString(getTypeName(navigationArgs.isFolder, navigationArgs.isOnlyOfficeFile))
         )
 
         addExpirationDateSwitch.isChecked = shareLink.validUntil != null

@@ -25,7 +25,6 @@ import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView.ViewHolder
 import coil3.load
-import com.infomaniak.core.legacy.utils.context
 import com.infomaniak.core.legacy.views.LoaderAdapter
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.models.FileActivity
@@ -51,8 +50,8 @@ class FileActivitiesAdapter(val isFolder: Boolean) : LoaderAdapter<FileActivity>
 
             val currentFileActivity = itemList[position]
 
-            val translation = currentFileActivity.translation(isFolder)?.let(context::getString)
-                ?: context.resources.getQuantityString(R.plurals.fileActivityUnknown, 1)
+            val translation = currentFileActivity.translation(isFolder)?.let(root.context::getString)
+                ?: root.context.resources.getQuantityString(R.plurals.fileActivityUnknown, 1)
             activityAction.text = translation
             activityHour.text = currentFileActivity.getHour()
 
@@ -65,7 +64,7 @@ class FileActivitiesAdapter(val isFolder: Boolean) : LoaderAdapter<FileActivity>
             }
 
             if (position == 0 || !isSameDay(currentFileActivity.createdAt, itemList[position - 1].createdAt)) {
-                activityDate.text = currentFileActivity.getDay(context)
+                activityDate.text = currentFileActivity.getDay(root.context)
                 line1.isInvisible = position == 0
                 line2.isVisible = true
                 activityDateCardView.isVisible = true

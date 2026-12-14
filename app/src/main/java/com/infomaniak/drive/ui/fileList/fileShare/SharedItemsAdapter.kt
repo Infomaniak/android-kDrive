@@ -26,7 +26,6 @@ import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView.Adapter
 import androidx.recyclerview.widget.RecyclerView.ViewHolder
 import coil3.load
-import com.infomaniak.core.legacy.utils.context
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.models.DriveUser
 import com.infomaniak.drive.data.models.File
@@ -86,7 +85,7 @@ class SharedItemsAdapter(
         }
 
         if (file.createdBy == userFileAccess.id) {
-            rightsValue.setTextColor(ContextCompat.getColor(context, R.color.secondaryText))
+            rightsValue.setTextColor(ContextCompat.getColor(root.context, R.color.secondaryText))
         }
     }
 
@@ -126,7 +125,7 @@ class SharedItemsAdapter(
         infos.isGone = true
         rightsValue.setText(team.getFilePermission().translation)
         if (file.createdBy == team.id) {
-            rightsValue.setTextColor(ContextCompat.getColor(context, R.color.secondaryText))
+            rightsValue.setTextColor(ContextCompat.getColor(root.context, R.color.secondaryText))
         }
     }
 

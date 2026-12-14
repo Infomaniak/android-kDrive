@@ -24,7 +24,6 @@ import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.appcompat.widget.TooltipCompat
 import androidx.recyclerview.widget.RecyclerView.ViewHolder
-import com.infomaniak.core.legacy.utils.context
 import com.infomaniak.core.legacy.views.LoaderAdapter
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.models.FileComment
@@ -54,7 +53,7 @@ class FileCommentsAdapter(val onLikeButtonClicked: (currentComment: FileComment)
         commentUserName.text = currentComment.user.displayName
         commentValue.text = currentComment.body
         commentDateValue.text = getRelativeDateTimeString(
-            context,
+            root.context,
             currentComment.createdAt.time,
             DAY_IN_MILLIS,
             2 * DAY_IN_MILLIS,
