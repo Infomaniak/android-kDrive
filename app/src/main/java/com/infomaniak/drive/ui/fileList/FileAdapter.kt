@@ -34,7 +34,6 @@ import coil3.ImageLoader
 import coil3.imageLoader
 import com.google.android.material.card.MaterialCardView
 import com.infomaniak.core.legacy.databinding.ItemLoadingBinding
-import com.infomaniak.core.legacy.utils.context
 import com.infomaniak.core.legacy.views.LoaderAdapter.Companion.VIEW_TYPE_LOADING
 import com.infomaniak.core.ui.view.utils.toPx
 import com.infomaniak.drive.R
@@ -332,12 +331,12 @@ open class FileAdapter(
                 is CardviewFileListBinding -> (binding as CardviewFileListBinding).itemViewFile.setFileItem(
                     file = file,
                     isGrid = isGrid,
-                    imageLoader = getNewImageLoader(binding.context),
+                    imageLoader = getNewImageLoader(binding.root.context),
                 )
                 is CardviewFileGridBinding -> (binding as CardviewFileGridBinding).setFileItem(
                     file = file,
                     isGrid = isGrid,
-                    imageLoader = getNewImageLoader(binding.context),
+                    imageLoader = getNewImageLoader(binding.root.context),
                 )
                 is CardviewFolderGridBinding -> (binding as CardviewFolderGridBinding).setFileItem(file = file, isGrid = isGrid)
             }
@@ -427,7 +426,7 @@ open class FileAdapter(
         if (file.isPendingUploadFolder()) {
             fileDate?.text = file.path
         } else {
-            val enable = file.currentProgress > 0 && binding.context.isSyncActive()
+            val enable = file.currentProgress > 0 && binding.root.context.isSyncActive()
             val title = when {
                 enable -> R.string.uploadInProgressTitle
                 pendingWifiConnection -> R.string.uploadNetworkErrorWifiRequired

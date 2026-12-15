@@ -30,7 +30,6 @@ import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView.ViewHolder
 import androidx.viewbinding.ViewBinding
 import coil3.load
-import com.infomaniak.core.legacy.utils.context
 import com.infomaniak.core.legacy.views.LoaderAdapter
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.api.ApiRoutes
@@ -87,11 +86,11 @@ class LastActivitiesAdapter : LoaderAdapter<FileActivity>() {
         val fileActivityName: CharSequence = fileActivity.file?.name ?: fileActivity.newPath.substringAfterLast("/")
         val sizeMergedFile = fileActivity.mergedFileActivities.size
         actionValue.text =
-            context.resources.getQuantityString(fileActivity.homeTranslation, sizeMergedFile + 1, sizeMergedFile + 1)
+            root.context.resources.getQuantityString(fileActivity.homeTranslation, sizeMergedFile + 1, sizeMergedFile + 1)
         userAvatar.loadAvatar(user)
         userName.text = user.displayName
         dateValue.text = getRelativeDateTimeString(
-            context,
+            root.context,
             fileActivity.createdAt.time,
             DAY_IN_MILLIS,
             2 * DAY_IN_MILLIS, FORMAT_ABBREV_ALL

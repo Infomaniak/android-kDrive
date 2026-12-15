@@ -79,7 +79,6 @@ import com.infomaniak.core.common.extensions.openUrl
 import com.infomaniak.core.common.utils.isEmailRfc5321Compliant
 import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.core.ksuite.ui.utils.MatomoKSuite
-import com.infomaniak.core.legacy.utils.context
 import com.infomaniak.core.login.InfomaniakLogin
 import com.infomaniak.core.network.LOGIN_ENDPOINT_URL
 import com.infomaniak.core.network.SUPPORT_URL
@@ -200,11 +199,11 @@ fun ItemUserBinding.setUserView(
 
     fun getRightIcon(): Drawable? {
         return if (isCurrentUser && showCurrentUser) {
-            ResourcesCompat.getDrawable(this.context.resources, R.drawable.ic_check, null)?.apply {
-                setTint(ResourcesCompat.getColor(this@setUserView.context.resources, R.color.iconColor, null))
+            ResourcesCompat.getDrawable(root.context.resources, R.drawable.ic_check, null)?.apply {
+                setTint(ResourcesCompat.getColor(this@setUserView.root.context.resources, R.color.iconColor, null))
             }
         } else {
-            ResourcesCompat.getDrawable(this.context.resources, R.drawable.ic_chevron_right, null)
+            ResourcesCompat.getDrawable(root.context.resources, R.drawable.ic_chevron_right, null)
         }
     }
 
