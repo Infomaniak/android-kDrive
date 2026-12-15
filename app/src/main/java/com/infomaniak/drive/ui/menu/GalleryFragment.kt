@@ -35,7 +35,7 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.work.WorkInfo
 import com.google.android.material.appbar.CollapsingToolbarLayout
-import com.infomaniak.core.legacy.utils.Utils.createRefreshTimer
+import com.infomaniak.core.common.createRefreshTimer
 import com.infomaniak.core.legacy.utils.setPagination
 import com.infomaniak.core.ui.view.extension.setMargins
 import com.infomaniak.core.ui.view.utils.SnackbarUtils.showSnackbar

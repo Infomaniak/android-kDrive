@@ -34,8 +34,8 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.infomaniak.core.common.extensions.hasPermissions
-import com.infomaniak.core.legacy.utils.requestPermissionsIsPossible
-import com.infomaniak.core.legacy.utils.startAppSettingsConfig
+import com.infomaniak.core.common.extensions.requestPermissionsIsPossible
+import com.infomaniak.core.common.extensions.startAppSettingsConfig
 import com.infomaniak.drive.BuildConfig
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.models.UiSettings

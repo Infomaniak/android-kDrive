@@ -29,7 +29,7 @@ import androidx.lifecycle.Observer
 import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
 import com.google.common.util.concurrent.ListenableFuture
-import com.infomaniak.core.legacy.utils.Utils.createRefreshTimer
+import com.infomaniak.core.common.createRefreshTimer
 import com.infomaniak.core.notifications.notifyCompat
 import com.infomaniak.drive.data.models.ActionProgress
 import com.infomaniak.drive.data.models.BulkOperationType
