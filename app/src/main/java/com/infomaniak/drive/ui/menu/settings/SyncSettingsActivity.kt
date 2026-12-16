@@ -35,7 +35,7 @@ import com.google.android.material.datepicker.CalendarConstraints
 import com.google.android.material.datepicker.DateValidatorPointBackward
 import com.google.android.material.datepicker.MaterialDatePicker
 import com.infomaniak.core.common.extensions.isNightModeEnabled
-import com.infomaniak.core.common.extensions.startAppSettingsConfig
+import com.infomaniak.core.common.extensions.openAppSettings
 import com.infomaniak.core.common.utils.FORMAT_DATE_CLEAR_MONTH
 import com.infomaniak.core.common.utils.format
 import com.infomaniak.core.common.utils.startOfTheDay
@@ -194,7 +194,7 @@ class SyncSettingsActivity : BaseActivity() {
             changeSaveButtonStatus()
         }
 
-        photoAccessDeniedButton.setOnClickListener { startAppSettingsConfig() }
+        photoAccessDeniedButton.setOnClickListener { openAppSettings() }
 
         mediaFolders.setOnClickListener {
             SelectMediaFoldersDialog().show(supportFragmentManager, "SyncSettingsSelectMediaFoldersDialog")

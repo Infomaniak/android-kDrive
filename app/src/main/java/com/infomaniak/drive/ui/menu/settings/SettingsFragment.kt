@@ -89,7 +89,7 @@ class SettingsFragment : Fragment() {
 
         syncPicture.setOnClickListener { safelyNavigate(R.id.syncSettingsActivity) }
         themeSettings.setOnClickListener { openThemeSettings() }
-        notifications.setOnClickListener { requireContext().openAppNotificationSettings() }
+        notifications.setOnClickListener { requireActivity().openAppNotificationSettings() }
         security.setOnClickListener { safelyNavigate(R.id.securitySettingsFragment) }
 
         initFileSync()
