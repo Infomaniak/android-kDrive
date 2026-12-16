@@ -20,7 +20,7 @@ package com.infomaniak.drive.data.services
 import android.content.Context
 import android.os.CountDownTimer
 import androidx.lifecycle.LiveData
-import com.infomaniak.core.legacy.utils.Utils
+import com.infomaniak.core.common.createRefreshTimer
 import com.infomaniak.core.network.ApiEnvironment
 import com.infomaniak.core.sentry.SentryLog
 import com.infomaniak.drive.data.models.IpsToken
@@ -118,7 +118,7 @@ object MqttClientWrapper : MqttCallback, LiveData<MqttNotification>() {
                         }
 
                         // If there is no more active worker, stop MQTT
-                        timer = Utils.createRefreshTimer(milliseconds = MQTT_AUTO_DISCONNECT_TIMER) {
+                        timer = createRefreshTimer(milliseconds = MQTT_AUTO_DISCONNECT_TIMER) {
                             if (appContext.isBulkOperationActive() || runningExternalImportIds.size.isPositive()) {
                                 timer.start()
                             } else {

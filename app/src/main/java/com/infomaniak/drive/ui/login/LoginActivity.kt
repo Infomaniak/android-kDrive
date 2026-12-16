@@ -44,10 +44,10 @@ import com.infomaniak.core.common.Xor
 import com.infomaniak.core.common.cancellable
 import com.infomaniak.core.common.extensions.clearStack
 import com.infomaniak.core.common.extensions.isNightModeEnabled
+import com.infomaniak.core.common.extensions.lockOrientationForSmallScreens
 import com.infomaniak.core.common.observe
 import com.infomaniak.core.crossapplogin.back.CrossAppLoginFacade
 import com.infomaniak.core.crossapplogin.back.ExternalAccount
-import com.infomaniak.core.legacy.utils.Utils.lockOrientationForSmallScreens
 import com.infomaniak.core.login.ApiToken
 import com.infomaniak.core.login.InfomaniakLogin
 import com.infomaniak.core.network.api.InternalTranslatedErrorCode

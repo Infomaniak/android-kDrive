@@ -34,8 +34,8 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.infomaniak.core.common.extensions.hasPermissions
-import com.infomaniak.core.legacy.utils.requestPermissionsIsPossible
-import com.infomaniak.core.legacy.utils.startAppSettingsConfig
+import com.infomaniak.core.common.extensions.openAppSettings
+import com.infomaniak.core.common.extensions.shouldShowPermissionRationaleForAll
 import com.infomaniak.drive.BuildConfig
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.models.UiSettings
@@ -138,12 +138,12 @@ class DrivePermissions(private val type: Type) {
         }
 
         fun Activity.resultPermissions(authorized: Boolean, permissions: Array<String>) {
-            if (!authorized && !requestPermissionsIsPossible(permissions)) {
+            if (!authorized && !shouldShowPermissionRationaleForAll(permissions)) {
                 MaterialAlertDialogBuilder(this, R.style.DialogStyle)
                     .setTitle(R.string.androidPermissionTitle)
                     .setMessage(permissionNeededDescriptionRes)
                     .setCancelable(false)
-                    .setPositiveButton(R.string.buttonAuthorize) { _: DialogInterface?, _: Int -> startAppSettingsConfig() }
+                    .setPositiveButton(R.string.buttonAuthorize) { _: DialogInterface?, _: Int -> openAppSettings() }
                     .show()
             }
         }
