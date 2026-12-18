@@ -19,9 +19,13 @@ package com.infomaniak.drive
 
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import com.infomaniak.core.auth.models.user.User
 import com.infomaniak.core.notifications.registration.NotificationsRegistrationManager
 import com.infomaniak.core.sentry.SentryLog
 import com.infomaniak.core.twofactorauth.back.notifications.TwoFactorAuthNotifications
+import com.infomaniak.drive.utils.AccountUtils
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 
 class DriveMessagingService : FirebaseMessagingService() {
 
@@ -31,18 +35,27 @@ class DriveMessagingService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
-        if (message.data.isNotEmpty()) {
-            SentryLog.d(TAG, "onMessageReceived: Message data payload size: " + message.data.size)
+        val data = message.data
+        if (data.isNotEmpty()) {
+            SentryLog.d(TAG, "onMessageReceived: Message data payload size: " + data.size)
         }
-        val type = message.data["type"]
+        val type = data["type"]
         SentryLog.i(TAG, "onMessageReceived: type=$type")
 
         when (type) {
-            TwoFactorAuthNotifications.TYPE -> twoFactorAuthManager.onApprovalChallengePushed(
-                remoteMessageData = message.data,
-                remoteMessageSentTimeUtcMillis = message.sentTime,
-                remoteMessageTimeToLiveSeconds = message.ttl // Note: could be 0 if not set.
-            )
+            TwoFactorAuthNotifications.TYPE -> {
+                val users = runBlocking { AccountUtils.users.first() }
+                if (!data.isForConnectedAccount(users)) {
+                    SentryLog.w(TAG, "Ignoring an approval push without a matching connected account")
+                    return
+                }
+
+                twoFactorAuthManager.onApprovalChallengePushed(
+                    remoteMessageData = data,
+                    remoteMessageSentTimeUtcMillis = message.sentTime,
+                    remoteMessageTimeToLiveSeconds = message.ttl // Note: could be 0 if not set.
+                )
+            }
             else -> SentryLog.e(TAG, "Unexpected notification type")
         }
     }
@@ -50,4 +63,10 @@ class DriveMessagingService : FirebaseMessagingService() {
     companion object {
         private const val TAG = "DriveMessagingService"
     }
+}
+
+/** An approval push queued before logout can arrive after the account has been disconnected. */
+internal fun Map<String, String>.isForConnectedAccount(users: List<User>): Boolean {
+    val userId = this["user_id"]?.toIntOrNull() ?: return false
+    return users.any { it.id == userId && !it.apiToken.isTemporary }
 }
