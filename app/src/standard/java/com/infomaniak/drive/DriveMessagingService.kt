@@ -58,15 +58,15 @@ class DriveMessagingService : FirebaseMessagingService() {
             }
             else -> SentryLog.e(TAG, "Unexpected notification type")
         }
-
-        /** An approval push queued before logout can arrive after the account has been disconnected. */
-        internal fun Map<String, String>.isForConnectedAccount(users: List<User>): Boolean {
-            val userId = this["user_id"]?.toIntOrNull() ?: return false
-            return users.any { it.id == userId && !it.apiToken.isTemporary }
-        }
     }
 
     companion object {
         private const val TAG = "DriveMessagingService"
     }
+}
+
+/** An approval push queued before logout can arrive after the account has been disconnected. */
+internal fun Map<String, String>.isForConnectedAccount(users: List<User>): Boolean {
+    val userId = this["user_id"]?.toIntOrNull() ?: return false
+    return users.any { it.id == userId && !it.apiToken.isTemporary }
 }
