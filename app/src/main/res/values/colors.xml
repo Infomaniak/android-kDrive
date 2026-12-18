@@ -16,6 +16,8 @@
   ~ along with this program.  If not, see <http://www.gnu.org/licenses/>.
   -->
 <resources>
+    <color name="title">#333333</color>
+    <color name="primaryText">#666666</color>
     <color name="iconColor">#85A2B6</color>
     <color name="previewBackground">#111C28</color>
     <color name="previewBackgroundTransparent">#80111C28</color>

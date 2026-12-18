@@ -16,6 +16,8 @@
   ~ along with this program.  If not, see <http://www.gnu.org/licenses/>.
   -->
 <resources>
+    <color name="title">@android:color/white</color>
+    <color name="primaryText">#9E9E9E</color>
     <color name="iconColor">#88969F</color>
     <color name="disabledButtonBackgroundColor">@android:color/white</color>
     <color name="myKSuiteChipOnBackground">@color/orca</color>
