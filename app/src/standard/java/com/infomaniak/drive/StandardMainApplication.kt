@@ -17,7 +17,9 @@
  */
 package com.infomaniak.drive
 
+import com.infomaniak.core.notifications.createNotificationChannels
 import com.infomaniak.core.notifications.registration.NotificationsRegistrationManager
+import com.infomaniak.core.twofactorauth.back.notifications.TwoFactorAuthNotifications
 import com.infomaniak.drive.fcm.RegisterUserDeviceWorker
 import com.infomaniak.drive.fcm.notificationTopicsForUser
 import kotlinx.coroutines.launch
@@ -26,6 +28,7 @@ class StandardMainApplication : MainApplication() {
 
     override fun onCreate() {
         super.onCreate()
+        createNotificationChannels(listOf(TwoFactorAuthNotifications.channel()))
         userDataCleanableList = userDataCleanableList + NotificationsRegistrationManager
         registerUserDeviceIfNeeded()
     }
