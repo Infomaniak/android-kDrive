@@ -81,7 +81,6 @@
     <string name="allUserAnonymous">Ανώνυμος</string>
     <string name="allVideo">Βίντεο</string>
     <string name="allYesterday">Χθες</string>
-    <string name="androidPermissionTitle">Απαιτείται άδεια</string>
     <string name="appSecurityDescription">Προστατέψτε την πρόσβαση στην εφαρμογή σας ενεργοποιώντας το κλείδωμα του τηλεφώνου σας.</string>
     <string name="appSecurityTitle">Κλείδωμα εφαρμογής</string>
     <string name="backgroundSyncCheckboxTitle">Έκανα τα απαραίτητα βήματα</string>
@@ -586,6 +585,7 @@
     <string name="onBoardingTitle3">Αποθηκεύστε τις αναμνήσεις σας με ασφάλεια</string>
     <string name="openWith">Άνοιγμα με</string>
     <string name="pdfIsLocked">Το PDF σας είναι κλειδωμένο</string>
+    <string name="permissionTitle">Απαιτείται άδεια</string>
     <string name="picturesNoFile">Δεν υπάρχουν φωτογραφίες αυτήν την περίοδο</string>
     <plurals name="preparingToUpload">
         <item quantity="one">Προετοιμασία της μεταφόρτωσης %d αρχείου</item>

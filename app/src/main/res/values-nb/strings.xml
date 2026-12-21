@@ -81,7 +81,6 @@
     <string name="allUserAnonymous">Anonym</string>
     <string name="allVideo">Videoer</string>
     <string name="allYesterday">I går</string>
-    <string name="androidPermissionTitle">Tillatelse påkrevd</string>
     <string name="appSecurityDescription">Beskytt tilgangen til appen ved å aktivere telefonlåsen.</string>
     <string name="appSecurityTitle">Applås</string>
     <string name="backgroundSyncCheckboxTitle">Jeg har gjort det nødvendige</string>
@@ -586,6 +585,7 @@
     <string name="onBoardingTitle3">Lagre minnene dine trygt</string>
     <string name="openWith">Åpne med</string>
     <string name="pdfIsLocked">PDF-en din er låst</string>
+    <string name="permissionTitle">Tillatelse påkrevd</string>
     <string name="picturesNoFile">Ingen bilder for øyeblikket</string>
     <plurals name="preparingToUpload">
         <item quantity="one">Forbereder å laste opp %d fil</item>

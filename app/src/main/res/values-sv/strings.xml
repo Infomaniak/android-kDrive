@@ -81,7 +81,6 @@
     <string name="allUserAnonymous">Anonym</string>
     <string name="allVideo">Videor</string>
     <string name="allYesterday">Igår</string>
-    <string name="androidPermissionTitle">Behörighet krävs</string>
     <string name="appSecurityDescription">Skydda åtkomsten till din app genom att aktivera telefonens lås.</string>
     <string name="appSecurityTitle">Applås</string>
     <string name="backgroundSyncCheckboxTitle">Jag har gjort det som behövs</string>
@@ -586,6 +585,7 @@
     <string name="onBoardingTitle3">Spara dina minnen säkert</string>
     <string name="openWith">Öppna med</string>
     <string name="pdfIsLocked">Din PDF är låst</string>
+    <string name="permissionTitle">Behörighet krävs</string>
     <string name="picturesNoFile">Inga foton just nu</string>
     <plurals name="preparingToUpload">
         <item quantity="one">Förbereder uppladdning av %d fil</item>

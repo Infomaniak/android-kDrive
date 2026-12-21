@@ -81,7 +81,6 @@
     <string name="allUserAnonymous">Anonymous</string>
     <string name="allVideo">Videos</string>
     <string name="allYesterday">Yesterday</string>
-    <string name="androidPermissionTitle">Permission required</string>
     <string name="appSecurityDescription">Protect access to your app by enabling your phone lock.</string>
     <string name="appSecurityTitle">App lock</string>
     <string name="backgroundSyncCheckboxTitle">I’ve taken the appropriate steps</string>
@@ -586,6 +585,7 @@
     <string name="onBoardingTitle3">Save your memories securely</string>
     <string name="openWith">Open with</string>
     <string name="pdfIsLocked">Your PDF is locked</string>
+    <string name="permissionTitle">Permission required</string>
     <string name="picturesNoFile">No photo at this time</string>
     <plurals name="preparingToUpload">
         <item quantity="one">Preparing to upload %d file</item>

@@ -81,7 +81,6 @@
     <string name="allUserAnonymous">Anoniem</string>
     <string name="allVideo">Video’s</string>
     <string name="allYesterday">Gisteren</string>
-    <string name="androidPermissionTitle">Toestemming vereist</string>
     <string name="appSecurityDescription">Bescherm de toegang tot je app door de vergrendeling van je telefoon in te schakelen.</string>
     <string name="appSecurityTitle">App-vergrendeling</string>
     <string name="backgroundSyncCheckboxTitle">Ik heb de nodige stappen ondernomen</string>
@@ -586,6 +585,7 @@
     <string name="onBoardingTitle3">Bewaar je herinneringen veilig</string>
     <string name="openWith">Openen met</string>
     <string name="pdfIsLocked">Je PDF is vergrendeld</string>
+    <string name="permissionTitle">Toestemming vereist</string>
     <string name="picturesNoFile">Geen foto op dit moment</string>
     <plurals name="preparingToUpload">
         <item quantity="one">Voorbereiden op uploaden van %d bestand</item>

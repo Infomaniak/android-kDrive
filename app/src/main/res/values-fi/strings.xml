@@ -81,7 +81,6 @@
     <string name="allUserAnonymous">Anonyymi</string>
     <string name="allVideo">Videot</string>
     <string name="allYesterday">Eilen</string>
-    <string name="androidPermissionTitle">Lupa vaaditaan</string>
     <string name="appSecurityDescription">Suojaa sovelluksesi käyttö ottamalla puhelimesi lukitus käyttöön.</string>
     <string name="appSecurityTitle">Sovelluslukko</string>
     <string name="backgroundSyncCheckboxTitle">Olen tehnyt tarvittavat toimenpiteet</string>
@@ -586,6 +585,7 @@
     <string name="onBoardingTitle3">Tallenna muistosi turvallisesti</string>
     <string name="openWith">Avaa sovelluksella</string>
     <string name="pdfIsLocked">PDF:si on lukittu</string>
+    <string name="permissionTitle">Lupa vaaditaan</string>
     <string name="picturesNoFile">Ei valokuvia tällä hetkellä</string>
     <plurals name="preparingToUpload">
         <item quantity="one">Valmistellaan %d tiedoston lähettämistä</item>

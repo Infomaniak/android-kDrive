@@ -81,7 +81,6 @@
     <string name="allUserAnonymous">Anónimo</string>
     <string name="allVideo">Vídeos</string>
     <string name="allYesterday">Ontem</string>
-    <string name="androidPermissionTitle">Permissão necessária</string>
     <string name="appSecurityDescription">Proteja o acesso à sua aplicação ativando o bloqueio do seu telemóvel.</string>
     <string name="appSecurityTitle">Bloqueio da aplicação</string>
     <string name="backgroundSyncCheckboxTitle">Fiz o necessário</string>
@@ -586,6 +585,7 @@
     <string name="onBoardingTitle3">Guarde as suas memórias em segurança</string>
     <string name="openWith">Abrir com</string>
     <string name="pdfIsLocked">O seu PDF está bloqueado</string>
+    <string name="permissionTitle">Permissão necessária</string>
     <string name="picturesNoFile">Nenhuma foto de momento</string>
     <plurals name="preparingToUpload">
         <item quantity="one">A preparar para carregar %d ficheiro</item>

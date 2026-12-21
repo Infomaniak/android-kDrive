@@ -83,7 +83,6 @@
     <string name="allUserAnonymous">Anonimowy</string>
     <string name="allVideo">Filmy</string>
     <string name="allYesterday">Wczoraj</string>
-    <string name="androidPermissionTitle">Wymagane uprawnienia</string>
     <string name="appSecurityDescription">Chroń dostęp do aplikacji, włączając blokadę telefonu.</string>
     <string name="appSecurityTitle">Blokada aplikacji</string>
     <string name="backgroundSyncCheckboxTitle">Podjąłem odpowiednie kroki</string>
@@ -642,6 +641,7 @@
     <string name="onBoardingTitle3">Zapisuj swoje wspomnienia bezpiecznie</string>
     <string name="openWith">Otwórz za pomocą</string>
     <string name="pdfIsLocked">Twój PDF jest zablokowany</string>
+    <string name="permissionTitle">Wymagane uprawnienia</string>
     <string name="picturesNoFile">Brak zdjęć w tym momencie</string>
     <plurals name="preparingToUpload">
         <item quantity="one">Przygotowanie do przesłania %d pliku</item>

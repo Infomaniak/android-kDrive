@@ -81,7 +81,6 @@
     <string name="allUserAnonymous">Anonyme</string>
     <string name="allVideo">Vidéos</string>
     <string name="allYesterday">Hier</string>
-    <string name="androidPermissionTitle">Permission requise</string>
     <string name="appSecurityDescription">Protégez l’accès à votre application en activant le verrouillage de votre téléphone.</string>
     <string name="appSecurityTitle">Verrouillage de l’application</string>
     <string name="backgroundSyncCheckboxTitle">J’ai fait le nécessaire</string>
@@ -586,6 +585,7 @@
     <string name="onBoardingTitle3">Sauvegardez vos souvenirs en sécurité</string>
     <string name="openWith">Ouvrir avec</string>
     <string name="pdfIsLocked">Votre PDF est verrouillé</string>
+    <string name="permissionTitle">Permission requise</string>
     <string name="picturesNoFile">Aucune photo pour le moment</string>
     <plurals name="preparingToUpload">
         <item quantity="one">Préparation de l’importation de %d fichier</item>

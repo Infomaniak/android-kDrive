@@ -81,7 +81,6 @@
     <string name="allUserAnonymous">Anonym</string>
     <string name="allVideo">Videoer</string>
     <string name="allYesterday">I går</string>
-    <string name="androidPermissionTitle">Tilladelse påkrævet</string>
     <string name="appSecurityDescription">Beskyt adgangen til din app ved at aktivere telefonlåsen.</string>
     <string name="appSecurityTitle">Applås</string>
     <string name="backgroundSyncCheckboxTitle">Jeg har taget de nødvendige skridt</string>
@@ -586,6 +585,7 @@
     <string name="onBoardingTitle3">Gem dine minder sikkert</string>
     <string name="openWith">Åben med</string>
     <string name="pdfIsLocked">Din PDF er låst</string>
+    <string name="permissionTitle">Tilladelse påkrævet</string>
     <string name="picturesNoFile">Ingen fotos i øjeblikket</string>
     <plurals name="preparingToUpload">
         <item quantity="one">Forbereder upload af %d fil</item>
