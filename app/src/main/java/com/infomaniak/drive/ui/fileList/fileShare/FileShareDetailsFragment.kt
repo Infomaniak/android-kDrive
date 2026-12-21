@@ -31,7 +31,6 @@ import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
 import androidx.navigation.navGraphViewModels
 import com.infomaniak.core.fragmentnavigation.safelyNavigate
-import com.infomaniak.core.legacy.utils.getBackNavigationResult
 import com.infomaniak.core.ui.view.extension.hideKeyboard
 import com.infomaniak.core.ui.view.extension.setMargins
 import com.infomaniak.drive.MatomoDrive.MatomoName
@@ -46,6 +45,7 @@ import com.infomaniak.drive.data.models.Shareable.ShareablePermission
 import com.infomaniak.drive.data.models.Team
 import com.infomaniak.drive.databinding.FragmentFileShareDetailsBinding
 import com.infomaniak.drive.extensions.enableEdgeToEdge
+import com.infomaniak.drive.extensions.getBackNavigationResult
 import com.infomaniak.drive.ui.MainViewModel
 import com.infomaniak.drive.ui.fileList.ShareLinkManageable
 import com.infomaniak.drive.ui.fileList.ShareLinkViewModel

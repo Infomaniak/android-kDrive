@@ -30,11 +30,11 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.navArgs
 import com.infomaniak.core.common.extensions.isNightModeEnabled
-import com.infomaniak.core.legacy.utils.whenResultIsOk
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.models.drive.Drive
 import com.infomaniak.drive.databinding.ActivityCopyFileToDriveBinding
 import com.infomaniak.drive.extensions.enableEdgeToEdge
+import com.infomaniak.drive.extensions.whenResultIsOk
 import com.infomaniak.drive.ui.CopyFileToDriveViewModel.CopyDestination
 import com.infomaniak.drive.ui.fileList.SelectFolderActivity
 import com.infomaniak.drive.ui.fileList.SelectFolderActivityArgs

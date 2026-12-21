@@ -35,7 +35,6 @@ import com.infomaniak.core.common.utils.month
 import com.infomaniak.core.common.utils.year
 import com.infomaniak.core.fragmentnavigation.safeBinding
 import com.infomaniak.core.fragmentnavigation.safelyNavigate
-import com.infomaniak.core.legacy.utils.getBackNavigationResult
 import com.infomaniak.core.ui.view.extension.hideProgressCatching
 import com.infomaniak.core.ui.view.extension.initProgress
 import com.infomaniak.core.ui.view.extension.setMargins
@@ -49,6 +48,7 @@ import com.infomaniak.drive.data.models.ShareLink
 import com.infomaniak.drive.data.models.drive.Drive
 import com.infomaniak.drive.databinding.FragmentFileShareLinkSettingsBinding
 import com.infomaniak.drive.extensions.enableEdgeToEdge
+import com.infomaniak.drive.extensions.getBackNavigationResult
 import com.infomaniak.drive.ui.selectPermission.SelectPermissionBottomSheetDialog
 import com.infomaniak.drive.ui.selectPermission.SelectPermissionBottomSheetDialog.Companion.PERMISSION_BUNDLE_KEY
 import com.infomaniak.drive.utils.AccountUtils

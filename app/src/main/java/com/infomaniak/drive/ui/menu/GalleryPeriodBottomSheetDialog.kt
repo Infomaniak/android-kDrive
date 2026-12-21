@@ -20,8 +20,8 @@ package com.infomaniak.drive.ui.menu
 import android.os.Bundle
 import android.view.View
 import androidx.navigation.fragment.navArgs
-import com.infomaniak.core.legacy.utils.setBackNavigationResult
 import com.infomaniak.drive.R
+import com.infomaniak.drive.extensions.setBackNavigationResult
 import com.infomaniak.drive.views.SelectBottomSheetDialog
 
 class GalleryPeriodBottomSheetDialog : SelectBottomSheetDialog() {

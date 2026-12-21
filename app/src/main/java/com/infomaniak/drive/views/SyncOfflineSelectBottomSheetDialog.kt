@@ -18,11 +18,11 @@
 package com.infomaniak.drive.views
 
 import android.content.DialogInterface
-import com.infomaniak.core.legacy.utils.setBackNavigationResult
 import com.infomaniak.drive.MatomoDrive
 import com.infomaniak.drive.MatomoDrive.trackSettingsEvent
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.models.AppSettings
+import com.infomaniak.drive.extensions.setBackNavigationResult
 import com.infomaniak.drive.ui.menu.settings.SettingsFragment.Companion.KEY_BACK_ACTION_BOTTOM_SHEET
 
 class SyncOfflineSelectBottomSheetDialog : SyncSelectBottomSheetDialog() {

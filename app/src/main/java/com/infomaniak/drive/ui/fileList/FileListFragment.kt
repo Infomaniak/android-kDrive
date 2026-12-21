@@ -34,7 +34,6 @@ import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle.State
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -46,7 +45,6 @@ import com.google.android.material.appbar.MaterialToolbar
 import com.infomaniak.core.common.createRefreshTimer
 import com.infomaniak.core.fragmentnavigation.navigateWithLegacyCurrentClassName
 import com.infomaniak.core.fragmentnavigation.safelyNavigate
-import com.infomaniak.core.legacy.utils.getBackNavigationResult
 import com.infomaniak.core.legacy.utils.setPagination
 import com.infomaniak.core.sentry.SentryLog
 import com.infomaniak.core.ui.view.extension.hideProgressCatching
@@ -83,6 +81,7 @@ import com.infomaniak.drive.data.services.UploadWorker.Companion.trackUploadWork
 import com.infomaniak.drive.databinding.FragmentFileListBinding
 import com.infomaniak.drive.databinding.MultiSelectLayoutBinding
 import com.infomaniak.drive.extensions.enableEdgeToEdge
+import com.infomaniak.drive.extensions.getBackNavigationResult
 import com.infomaniak.drive.ui.bottomSheetDialogs.ColorFolderBottomSheetDialog
 import com.infomaniak.drive.ui.bottomSheetDialogs.FileInfoActionsBottomSheetDialogArgs
 import com.infomaniak.drive.ui.dropbox.DropboxViewModel
@@ -881,22 +880,15 @@ open class FileListFragment : MultiSelectFragment(
 
     private inner class SortFiles : () -> Unit {
         override fun invoke() {
-            // This is to handle the case where we want to upload a file without being in the root folder.
-            // The parent fragment observer will trigger while its view is destroyed so we have to wait for
-            // the resumed state to be reached.
-            lifecycleScope.launch {
-                repeatOnLifecycle(State.RESUMED) {
-                    getBackNavigationResult<SortType>(SORT_TYPE_OPTION_KEY) { newSortType ->
-                        trackEvent(MatomoCategory.FileList.value, newSortType.name)
-                        fileListViewModel.sortType = newSortType
-                        _binding?.sortButton?.setText(fileListViewModel.sortType.translation)
+            getBackNavigationResult<SortType>(SORT_TYPE_OPTION_KEY, State.RESUMED) { newSortType ->
+                trackEvent(MatomoCategory.FileList.value, newSortType.name)
+                fileListViewModel.sortType = newSortType
+                binding.sortButton.setText(fileListViewModel.sortType.translation)
 
-                        downloadFiles(fileListViewModel.isSharedWithMe, true)
+                downloadFiles(fileListViewModel.isSharedWithMe, true)
 
-                        UiSettings(requireContext()).sortType = newSortType
-                        refreshActivities()
-                    }
-                }
+                UiSettings(requireContext()).sortType = newSortType
+                refreshActivities()
             }
         }
     }
