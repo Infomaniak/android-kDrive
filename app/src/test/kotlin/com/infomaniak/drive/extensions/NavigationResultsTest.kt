@@ -20,101 +20,186 @@ package com.infomaniak.drive.extensions
 import android.app.Activity
 import android.content.Intent
 import androidx.activity.result.ActivityResult
+import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle.State
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.SavedStateHandle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
+import androidx.navigation.fragment.findNavController
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.verify
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import com.infomaniak.core.legacy.utils.getBackNavigationResult as legacyGetBackNavigationResult
+import com.infomaniak.core.legacy.utils.setBackNavigationResult as legacySetBackNavigationResult
+import com.infomaniak.core.legacy.utils.whenResultIsOk as legacyWhenResultIsOk
 
 class NavigationResultsTest {
 
+    @BeforeEach
+    fun mockNavigationLookup() = mockkStatic(Fragment::findNavController)
+
+    @AfterEach
+    fun resetNavigationLookup() = unmockkStatic(Fragment::findNavController)
+
     @Test
-    fun `only successful activity results are delivered including null data`() {
+    fun `activity results match Legacy including successful null data`() {
         val intent = mockk<Intent>()
-        val results = mutableListOf<Intent?>()
-
-        ActivityResult(Activity.RESULT_CANCELED, intent).whenResultIsOk(results::add)
-        ActivityResult(Activity.RESULT_OK, intent).whenResultIsOk(results::add)
-        ActivityResult(Activity.RESULT_OK, null).whenResultIsOk(results::add)
-
-        assertEquals(listOf(intent, null), results)
+        val input = listOf(
+            ActivityResult(Activity.RESULT_CANCELED, intent),
+            ActivityResult(Activity.RESULT_OK, intent),
+            ActivityResult(Activity.RESULT_OK, null),
+        )
+        val legacy = buildList { input.forEach { it.legacyWhenResultIsOk(::add) } }
+        val local = buildList { input.forEach { it.whenResultIsOk(::add) } }
+        assertEquals(listOf(intent, null), legacy)
+        assertEquals(legacy, local)
     }
 
     @Test
-    fun `return writes to previous entry before popping and delivers once per trip`() {
-        val receiver = Receiver()
-        val view = TestLifecycle(State.STARTED)
-        val results = mutableListOf<Int>()
-        receiver.entry.observeBackNavigationResult<Int>(view.lifecycle, KEY, State.STARTED) {
-            assertFalse(receiver.state.contains(KEY))
-            results += it
-        }
-        val navController = mockk<NavController>()
-        every { navController.previousBackStackEntry } returns receiver.entry
-        every { navController.popBackStack() } answers {
-            assertTrue(receiver.state.contains(KEY))
-            assertEquals(42, receiver.state.get<Int>(KEY))
+    fun `return writes before pop and delivers once at ON_START`() {
+        assertParity("pop:true:42", "result:view:42:STARTED:true", "pending:false") {
+            observe()
+            returnFromChild(42)
+            receiver.lifecycle.currentState = State.STARTED
             receiver.lifecycle.currentState = State.RESUMED
-            true
+            recordPending()
         }
-
-        navController.setBackNavigationResult(KEY, 42)
-        receiver.lifecycle.currentState = State.STARTED
-        receiver.lifecycle.currentState = State.RESUMED
-        assertEquals(listOf(42), results)
-
-        receiver.lifecycle.currentState = State.STARTED
-        navController.setBackNavigationResult(KEY, 42)
-        assertEquals(listOf(42, 42), results)
-        verify(exactly = 2) { navController.popBackStack() }
     }
 
     @Test
-    fun `sort result waits for the recreated view and entry to be resumed`() {
-        val receiver = Receiver()
-        val oldView = TestLifecycle(State.RESUMED)
-        val oldResults = mutableListOf<Int>()
-        receiver.entry.observeBackNavigationResult(oldView.lifecycle, KEY, State.RESUMED, oldResults::add)
-
-        oldView.lifecycle.currentState = State.DESTROYED
-        receiver.state[KEY] = 7
-        receiver.lifecycle.currentState = State.RESUMED
-        assertEquals(emptyList<Int>(), oldResults)
-        assertTrue(receiver.state.contains(KEY))
-        assertEquals(0, receiver.lifecycle.observerCount)
-
-        receiver.lifecycle.currentState = State.STARTED
-        val newView = TestLifecycle(State.STARTED)
-        val newResults = mutableListOf<Int>()
-        receiver.entry.observeBackNavigationResult(newView.lifecycle, KEY, State.RESUMED, newResults::add)
-        newView.lifecycle.currentState = State.RESUMED
-        assertEquals(emptyList<Int>(), newResults)
-
-        receiver.lifecycle.currentState = State.RESUMED
-        newView.lifecycle.currentState = State.STARTED
-        newView.lifecycle.currentState = State.RESUMED
-        assertEquals(listOf(7), newResults)
+    fun `dialog result waits for receiver ON_RESUME`() {
+        assertParity("pop:true:42", "pending:true", "result:view:42:RESUMED:true", "pending:false") {
+            receiver.lifecycle.currentState = State.STARTED
+            observe()
+            returnFromChild(42)
+            recordPending()
+            receiver.lifecycle.currentState = State.RESUMED
+            recordPending()
+        }
     }
 
-    private class Receiver : LifecycleOwner {
+    @Test
+    fun `registration on a resumed entry delivers immediately even before view starts`() {
+        assertParity("result:view:7:RESUMED:true", "pending:false") {
+            receiver.lifecycle.currentState = State.RESUMED
+            receiver.state[KEY] = 7
+            observe()
+            recordPending()
+        }
+    }
+
+    @Test
+    fun `view destruction removes observation and recreated view receives pending result`() {
+        assertParity("observers:0", "pending:true", "result:new:7:STARTED:true", "pending:false") {
+            observe("old")
+            view.lifecycle.currentState = State.DESTROYED
+            trace += "observers:${receiver.lifecycle.observerCount}"
+            receiver.state[KEY] = 7
+            receiver.lifecycle.currentState = State.STARTED
+            recordPending()
+            view = TestLifecycle()
+            observe("new")
+            recordPending()
+        }
+    }
+
+    @Test
+    fun `registration under a restored dialog observes that dialog not the entry beneath it`() {
+        assertParity("observers:0:1", "pop:true:42", "pending:true") {
+            receiver.lifecycle.currentState = State.STARTED
+            dialog.lifecycle.currentState = State.RESUMED
+            current = dialog
+            observe()
+            trace += "observers:${receiver.lifecycle.observerCount}:${dialog.lifecycle.observerCount}"
+            returnFromChild(42)
+            dialog.lifecycle.currentState = State.DESTROYED
+            receiver.lifecycle.currentState = State.RESUMED
+            recordPending()
+        }
+    }
+
+    @Test
+    fun `null result is removed without invoking callback`() {
+        assertParity("pop:true:null", "pending:false") {
+            observe()
+            returnFromChild(null)
+            receiver.lifecycle.currentState = State.STARTED
+            recordPending()
+        }
+    }
+
+    @Test
+    fun `pop is still requested without a previous entry`() {
+        assertParity("pop:false:null") {
+            previous = null
+            returnFromChild(42)
+        }
+    }
+
+    private fun assertParity(vararg expected: String, scenario: Scenario.() -> Unit) {
+        val legacy = Scenario(legacy = true).apply(scenario).trace
+        val local = Scenario(legacy = false).apply(scenario).trace
+        assertEquals(expected.toList(), legacy)
+        assertEquals(legacy, local)
+    }
+
+    private class Scenario(private val legacy: Boolean) {
+        val trace = mutableListOf<String>()
+        val receiver = Entry()
+        val dialog = Entry()
+        var view = TestLifecycle()
+        var current = receiver
+        var previous: Entry? = receiver
+        private val fragment = mockk<Fragment>()
+
+        init {
+            val navController = mockk<NavController>()
+            every { fragment.findNavController() } returns navController
+            every { fragment.viewLifecycleOwner } answers { view }
+            every { navController.currentBackStackEntry } answers { current.entry }
+            every { navController.previousBackStackEntry } answers { previous?.entry }
+            every { navController.popBackStack() } answers {
+                trace += "pop:${receiver.state.contains(KEY)}:${receiver.state.get<Int>(KEY)}"
+                current = receiver
+                previous != null
+            }
+        }
+
+        fun observe(name: String = "view") {
+            val observed = current
+            val callback: (Int) -> Unit = {
+                trace += "result:$name:$it:${observed.lifecycle.currentState}:${observed.state.contains(KEY)}"
+            }
+            if (legacy) fragment.legacyGetBackNavigationResult(KEY, callback) else fragment.getBackNavigationResult(KEY, callback)
+        }
+
+        fun returnFromChild(value: Int?) {
+            current = dialog
+            if (legacy) fragment.legacySetBackNavigationResult(KEY, value) else fragment.setBackNavigationResult(KEY, value)
+        }
+
+        fun recordPending() {
+            trace += "pending:${receiver.state.contains(KEY)}"
+        }
+    }
+
+    private open class TestLifecycle : LifecycleOwner {
+        override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = State.CREATED }
+    }
+
+    private class Entry : TestLifecycle() {
         val state = SavedStateHandle()
-        override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = State.STARTED }
         val entry = mockk<NavBackStackEntry> {
             every { savedStateHandle } returns state
-            every { this@mockk.lifecycle } returns this@Receiver.lifecycle
+            every { lifecycle } returns this@Entry.lifecycle
         }
-    }
-
-    private class TestLifecycle(initialState: State) : LifecycleOwner {
-        override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = initialState }
     }
 
     private companion object {

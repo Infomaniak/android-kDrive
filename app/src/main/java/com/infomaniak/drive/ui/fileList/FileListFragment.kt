@@ -32,8 +32,8 @@ import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.viewModels
-import androidx.lifecycle.Lifecycle.State
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withResumed
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -880,15 +880,20 @@ open class FileListFragment : MultiSelectFragment(
 
     private inner class SortFiles : () -> Unit {
         override fun invoke() {
-            getBackNavigationResult<SortType>(SORT_TYPE_OPTION_KEY, State.RESUMED) { newSortType ->
-                trackEvent(MatomoCategory.FileList.value, newSortType.name)
-                fileListViewModel.sortType = newSortType
-                binding.sortButton.setText(fileListViewModel.sortType.translation)
+            // Wait for this screen to resume before capturing the current back stack entry, once per view.
+            viewLifecycleOwner.lifecycleScope.launch {
+                lifecycle.withResumed {
+                    getBackNavigationResult<SortType>(SORT_TYPE_OPTION_KEY) { newSortType ->
+                        trackEvent(MatomoCategory.FileList.value, newSortType.name)
+                        fileListViewModel.sortType = newSortType
+                        _binding?.sortButton?.setText(fileListViewModel.sortType.translation)
 
-                downloadFiles(fileListViewModel.isSharedWithMe, true)
+                        downloadFiles(fileListViewModel.isSharedWithMe, true)
 
-                UiSettings(requireContext()).sortType = newSortType
-                refreshActivities()
+                        UiSettings(requireContext()).sortType = newSortType
+                        refreshActivities()
+                    }
+                }
             }
         }
     }

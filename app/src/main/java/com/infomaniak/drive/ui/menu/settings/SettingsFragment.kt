@@ -109,7 +109,7 @@ class SettingsFragment : Fragment() {
     }
 
     private fun registerFileSyncSettingResultListener() {
-        getBackNavigationResult(KEY_BACK_ACTION_BOTTOM_SHEET, onResult = ::updateSyncOffline)
+        getBackNavigationResult(KEY_BACK_ACTION_BOTTOM_SHEET, ::updateSyncOffline)
     }
 
     private fun updateSyncOffline(isOnlyWifiSyncOffline: Boolean) {
