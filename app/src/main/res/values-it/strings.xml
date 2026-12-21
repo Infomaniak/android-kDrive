@@ -270,6 +270,7 @@
     <string name="errorExternalImportInProgress">Non è possibile eseguire un’azione sulla cartella perché è in corso un’importazione esterna</string>
     <string name="errorFileAlreadyExists">Il file o la cartella esiste già</string>
     <string name="errorFileLocked">Il file è attualmente aperto da un utente e non può essere modificato</string>
+    <string name="errorFileNotFound">Si è verificato un errore durante l’apertura di questo file</string>
     <string name="errorFilesLimitExceeded">Limite file raggiunto nella cartella</string>
     <string name="errorGetBookmarkURL">Link non recuperabile</string>
     <string name="errorLeaveShare">Errore durante l’abbandono della condivisione</string>
@@ -279,6 +280,7 @@
     <string name="errorMove">Errore durante lo spostamento</string>
     <string name="errorNetwork">Problema di connessione</string>
     <string name="errorNetworkDescription">I risultati possono essere incompleti</string>
+    <string name="errorNoSupportingAppFound">Il file non è supportato da nessuna delle applicazioni installate</string>
     <string name="errorPreviewDeleted">Il file è stato eliminato definitivamente</string>
     <string name="errorPreviewTrash">L’anteprima di un file spostato nel cestino non è disponibile</string>
     <string name="errorQuotaExceeded">Spazio insufficiente sul kDrive</string>
@@ -581,7 +583,9 @@
     <string name="onBoardingTitle1">Accedi ai tuoi file su tutti i tuoi dispositivi</string>
     <string name="onBoardingTitle2">Collabora su una stessa punto e accresci la tua efficienza</string>
     <string name="onBoardingTitle3">Salva i tuoi ricordi in modo sicuro</string>
+    <string name="openWith">Apri con</string>
     <string name="pdfIsLocked">Il PDF è bloccato</string>
+    <string name="permissionTitle">Autorizzazione necessaria</string>
     <string name="picturesNoFile">Al momento non ci sono foto</string>
     <plurals name="preparingToUpload">
         <item quantity="one">Preparazione all’importazione di %d file</item>
@@ -749,6 +753,7 @@
         <item quantity="other">%d elementi ipristinati nell’ubicazione di origine</item>
     </plurals>
     <string name="updateInstallButton">Installa</string>
+    <string name="updateReadyTitle">Aggiornamento pronto</string>
     <string name="uploadCancelDescription">L’importazione è stata annullata dall’utente</string>
     <string name="uploadCancelTitle">Importazione annullata</string>
     <string name="uploadErrorTitle">Errore di importazione</string>

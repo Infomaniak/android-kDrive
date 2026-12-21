@@ -270,6 +270,7 @@
     <string name="errorExternalImportInProgress">Kan inte utföra åtgärden på mappen eftersom en extern import pågår</string>
     <string name="errorFileAlreadyExists">Filen eller mappen finns redan</string>
     <string name="errorFileLocked">Denna fil är för närvarande öppen av en annan användare och kan inte ändras</string>
+    <string name="errorFileNotFound">Ett fel inträffade när filen öppnades</string>
     <string name="errorFilesLimitExceeded">Gränsen för filer i mappen nådd</string>
     <string name="errorGetBookmarkURL">Ej återvinningsbar länk</string>
     <string name="errorLeaveShare">Fel vid avslutning av delning</string>
@@ -279,6 +280,7 @@
     <string name="errorMove">Flyttningsfel</string>
     <string name="errorNetwork">Nätverksfel</string>
     <string name="errorNetworkDescription">Resultaten kan vara ofullständiga</string>
+    <string name="errorNoSupportingAppFound">Ingen installerad applikation stöder denna fil</string>
     <string name="errorPreviewDeleted">Denna fil har permanent tagits bort</string>
     <string name="errorPreviewTrash">Förhandsvisning av en fil i papperskorgen är inte möjlig</string>
     <string name="errorQuotaExceeded">Inte tillräckligt med utrymme på din kDrive</string>
@@ -581,7 +583,9 @@
     <string name="onBoardingTitle1">Kom åt dina filer på alla dina enheter</string>
     <string name="onBoardingTitle2">Arbeta tillsammans på ett ställe och bli mer effektiv</string>
     <string name="onBoardingTitle3">Spara dina minnen säkert</string>
+    <string name="openWith">Öppna med</string>
     <string name="pdfIsLocked">Din PDF är låst</string>
+    <string name="permissionTitle">Behörighet krävs</string>
     <string name="picturesNoFile">Inga foton just nu</string>
     <plurals name="preparingToUpload">
         <item quantity="one">Förbereder uppladdning av %d fil</item>
@@ -749,6 +753,7 @@
         <item quantity="other">%d objekt återställda till deras ursprungliga plats</item>
     </plurals>
     <string name="updateInstallButton">Installera</string>
+    <string name="updateReadyTitle">Uppdatering klar</string>
     <string name="uploadCancelDescription">Uppladdning avbruten av användaren</string>
     <string name="uploadCancelTitle">Uppladdning avbruten</string>
     <string name="uploadErrorTitle">Fel vid uppladdning</string>
