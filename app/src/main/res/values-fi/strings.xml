@@ -280,7 +280,7 @@
     <string name="errorMove">Siirtovirhe</string>
     <string name="errorNetwork">Verkkovirhe</string>
     <string name="errorNetworkDescription">Tulokset voivat olla puutteellisia</string>
-    <string name="errorNoSupportingAppFound">Asennettu sovellus ei tue tätä tiedostoa</string>
+    <string name="errorNoSupportingAppFound">Mikään asennettu sovellus ei tue tätä tiedostoa</string>
     <string name="errorPreviewDeleted">Tämä tiedosto on poistettu pysyvästi</string>
     <string name="errorPreviewTrash">Tiedoston esikatselu roskakorissa ei ole mahdollista</string>
     <string name="errorQuotaExceeded">Ei tarpeeksi tilaa kDrivessa</string>
