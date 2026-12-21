@@ -24,7 +24,6 @@ import com.infomaniak.core.notifications.registration.NotificationsRegistrationM
 import com.infomaniak.core.sentry.SentryLog
 import com.infomaniak.core.twofactorauth.back.notifications.TwoFactorAuthNotifications
 import com.infomaniak.drive.utils.AccountUtils
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 
 class DriveMessagingService : FirebaseMessagingService() {
@@ -39,24 +38,22 @@ class DriveMessagingService : FirebaseMessagingService() {
         if (data.isNotEmpty()) {
             SentryLog.d(TAG, "onMessageReceived: Message data payload size: " + data.size)
         }
-        val type = data["type"]
-        SentryLog.i(TAG, "onMessageReceived: type=$type")
+        SentryLog.i(TAG, "onMessageReceived: type=${data["type"]}")
 
-        when (type) {
-            TwoFactorAuthNotifications.TYPE -> {
-                val users = runBlocking { AccountUtils.users.first() }
-                if (!data.isForConnectedAccount(users)) {
-                    SentryLog.w(TAG, "Ignoring an approval push without a matching connected account")
-                    return
-                }
-
+        val routing = runBlocking {
+            routePushData(data, getUserById = AccountUtils::getUserById) { approvalData ->
                 twoFactorAuthManager.onApprovalChallengePushed(
-                    remoteMessageData = data,
+                    remoteMessageData = approvalData,
                     remoteMessageSentTimeUtcMillis = message.sentTime,
                     remoteMessageTimeToLiveSeconds = message.ttl // Note: could be 0 if not set.
                 )
             }
-            else -> SentryLog.e(TAG, "Unexpected notification type")
+        }
+
+        when (routing) {
+            PushRouting.ApprovalForwarded -> Unit
+            PushRouting.ApprovalIgnored -> SentryLog.w(TAG, "Ignoring an approval push without a matching connected account")
+            PushRouting.UnexpectedType -> SentryLog.e(TAG, "Unexpected notification type")
         }
     }
 
@@ -65,8 +62,20 @@ class DriveMessagingService : FirebaseMessagingService() {
     }
 }
 
+internal enum class PushRouting { ApprovalForwarded, ApprovalIgnored, UnexpectedType }
+
 /** An approval push queued before logout can arrive after the account has been disconnected. */
-internal fun Map<String, String>.isForConnectedAccount(users: List<User>): Boolean {
-    val userId = this["user_id"]?.toIntOrNull() ?: return false
-    return users.any { it.id == userId && !it.apiToken.isTemporary }
+internal suspend fun routePushData(
+    data: Map<String, String>,
+    getUserById: suspend (Int) -> User?,
+    onApprovalChallengePushed: (Map<String, String>) -> Unit,
+): PushRouting {
+    if (data["type"] != TwoFactorAuthNotifications.TYPE) return PushRouting.UnexpectedType
+
+    val userId = data["user_id"]?.toIntOrNull() ?: return PushRouting.ApprovalIgnored
+    val user = getUserById(userId)
+    if (user == null || user.apiToken.isTemporary) return PushRouting.ApprovalIgnored
+
+    onApprovalChallengePushed(data)
+    return PushRouting.ApprovalForwarded
 }
