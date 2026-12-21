@@ -94,6 +94,7 @@ class PublicSharePreviewSliderFragment : BasePreviewSliderFragment(), OnPublicSh
         val rootFile = publicShareViewModel.rootSharedFile.value
         val driveId = publicShareViewModel.driveId
         val uuid = publicShareViewModel.publicShareUuid
+        val authToken = publicShareViewModel.publicShareAuthToken
         val semaphore = Semaphore(6)
         val ids = previewSliderViewModel.previewListToken?.let { token ->
             withContext(Dispatchers.IO) {
@@ -109,11 +110,11 @@ class PublicSharePreviewSliderFragment : BasePreviewSliderFragment(), OnPublicSh
                     cachedFiles[id] ?: rootFile?.takeIf { it.id == id }
                         ?: semaphore.withPermit {
                             withContext(Dispatchers.IO) {
-                                PublicShareApiRepository.getPublicShareRootFile(driveId, uuid, id).let { response ->
+                                PublicShareApiRepository.getPublicShareRootFile(driveId, uuid, id, authToken).let { response ->
                                     if (!response.isSuccess()) Sentry.captureMessage("Unable to load public preview file $id")
                                     response.data.takeIf { response.isSuccess() }?.apply {
                                         publicShareUuid = uuid
-                                        publicShareAuthToken = null
+                                        publicShareAuthToken = authToken
                                     }
                                 }
                             }

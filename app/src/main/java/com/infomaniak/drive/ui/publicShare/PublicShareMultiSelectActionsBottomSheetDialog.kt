@@ -68,6 +68,7 @@ class PublicShareMultiSelectActionsBottomSheetDialog : MultiSelectActionsBottomS
                     driveId = driveId,
                     publicShareUuid = publicShareUuid,
                     archiveUuid = it.uuid,
+                    authToken = publicShareAuthToken,
                 )
                 val userBearerToken = AccountUtils.currentUser?.apiToken?.accessToken
                 DownloadManagerUtils.launchDownload(
