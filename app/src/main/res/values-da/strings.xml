@@ -270,6 +270,7 @@
     <string name="errorExternalImportInProgress">Kan ikke udføre handlingen på mappen, fordi en ekstern import er i gang</string>
     <string name="errorFileAlreadyExists">Filen eller mappen findes allerede</string>
     <string name="errorFileLocked">Filen er i øjeblikket åben af en anden bruger og kan ikke ændres</string>
+    <string name="errorFileNotFound">Der opstod en fejl ved åbning af filen</string>
     <string name="errorFilesLimitExceeded">Grænsen for filer i mappen nået</string>
     <string name="errorGetBookmarkURL">Ikke-gendannelseslink</string>
     <string name="errorLeaveShare">Fejl ved afslutning af deling</string>
@@ -279,6 +280,7 @@
     <string name="errorMove">Flytningsfejl</string>
     <string name="errorNetwork">Netværksfejl</string>
     <string name="errorNetworkDescription">Resultaterne kan være ufuldstændige</string>
+    <string name="errorNoSupportingAppFound">Ingen installeret applikation understøtter denne fil</string>
     <string name="errorPreviewDeleted">Denne fil er blevet slettet permanent</string>
     <string name="errorPreviewTrash">Forhåndsvisning af en fil i papirkurven er ikke mulig</string>
     <string name="errorQuotaExceeded">Ikke nok plads på din kDrive</string>
@@ -581,7 +583,9 @@
     <string name="onBoardingTitle1">Få adgang til dine filer på alle dine enheder</string>
     <string name="onBoardingTitle2">Arbejd sammen på ét sted og bliv mere effektiv</string>
     <string name="onBoardingTitle3">Gem dine minder sikkert</string>
+    <string name="openWith">Åben med</string>
     <string name="pdfIsLocked">Din PDF er låst</string>
+    <string name="permissionTitle">Tilladelse påkrævet</string>
     <string name="picturesNoFile">Ingen fotos i øjeblikket</string>
     <plurals name="preparingToUpload">
         <item quantity="one">Forbereder upload af %d fil</item>
@@ -749,6 +753,7 @@
         <item quantity="other">%d elementer gendannet til deres oprindelige placering</item>
     </plurals>
     <string name="updateInstallButton">Installer</string>
+    <string name="updateReadyTitle">Opdatering klar</string>
     <string name="uploadCancelDescription">Upload annulleret af brugeren</string>
     <string name="uploadCancelTitle">Upload annulleret</string>
     <string name="uploadErrorTitle">Upload fejl</string>

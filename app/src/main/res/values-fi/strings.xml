@@ -270,6 +270,7 @@
     <string name="errorExternalImportInProgress">Toimintoa ei voi suorittaa kansiossa, koska ulkoinen tuonti on käynnissä</string>
     <string name="errorFileAlreadyExists">Tiedosto tai kansio on jo olemassa</string>
     <string name="errorFileLocked">Tämä tiedosto on tällä hetkellä toisen käyttäjän avaama eikä sitä voi muokata</string>
+    <string name="errorFileNotFound">Tiedoston avaamisessa tapahtui virhe</string>
     <string name="errorFilesLimitExceeded">Kansion tiedostoraja saavutettu</string>
     <string name="errorGetBookmarkURL">Linkkiä ei voi palauttaa</string>
     <string name="errorLeaveShare">Virhe jaon lopettamisessa</string>
@@ -279,6 +280,7 @@
     <string name="errorMove">Siirtovirhe</string>
     <string name="errorNetwork">Verkkovirhe</string>
     <string name="errorNetworkDescription">Tulokset voivat olla puutteellisia</string>
+    <string name="errorNoSupportingAppFound">Mikään asennettu sovellus ei tue tätä tiedostoa</string>
     <string name="errorPreviewDeleted">Tämä tiedosto on poistettu pysyvästi</string>
     <string name="errorPreviewTrash">Tiedoston esikatselu roskakorissa ei ole mahdollista</string>
     <string name="errorQuotaExceeded">Ei tarpeeksi tilaa kDrivessa</string>
@@ -581,7 +583,9 @@
     <string name="onBoardingTitle1">Käytä tiedostojasi kaikilla laitteillasi</string>
     <string name="onBoardingTitle2">Tee yhteistyötä yhdessä paikassa ja tehostu</string>
     <string name="onBoardingTitle3">Tallenna muistosi turvallisesti</string>
+    <string name="openWith">Avaa sovelluksella</string>
     <string name="pdfIsLocked">PDF:si on lukittu</string>
+    <string name="permissionTitle">Lupa vaaditaan</string>
     <string name="picturesNoFile">Ei valokuvia tällä hetkellä</string>
     <plurals name="preparingToUpload">
         <item quantity="one">Valmistellaan %d tiedoston lähettämistä</item>
@@ -749,6 +753,7 @@
         <item quantity="other">%d kohdetta palautettu alkuperäisiin sijainteihinsa</item>
     </plurals>
     <string name="updateInstallButton">Asenna</string>
+    <string name="updateReadyTitle">Päivitys valmis</string>
     <string name="uploadCancelDescription">Lähetys peruutettu käyttäjän toimesta</string>
     <string name="uploadCancelTitle">Lähetys peruutettu</string>
     <string name="uploadErrorTitle">Lähetysvirhe</string>

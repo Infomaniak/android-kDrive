@@ -32,6 +32,7 @@ import com.infomaniak.drive.R
 import com.infomaniak.drive.SHARE_URL_V1
 import com.infomaniak.drive.data.api.CursorApiResponse
 import com.infomaniak.drive.data.api.publicshare.PublicShareApiRepository
+import com.infomaniak.drive.data.api.publicshare.PublicShareToken
 import com.infomaniak.drive.data.cache.FolderFilesProvider.FolderFilesProviderArgs
 import com.infomaniak.drive.data.cache.FolderFilesProvider.FolderFilesProviderResult
 import com.infomaniak.drive.data.models.ArchiveUUID
@@ -51,7 +52,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
 import java.io.IOException
 
-internal fun ApiResponse<Boolean>.isPublicSharePasswordAccepted(): Boolean = isSuccess() && data == true
+internal fun ApiResponse<PublicShareToken>.acceptedAuthToken(): String? = data?.token?.takeIf { isSuccess() && it.isNotBlank() }
 
 class PublicShareViewModel(application: Application, val savedStateHandle: SavedStateHandle) : AndroidViewModel(application) {
 
@@ -65,7 +66,13 @@ class PublicShareViewModel(application: Application, val savedStateHandle: Saved
     val initPublicShareResult = SingleLiveEvent<ApiResponse<ShareLink>>()
     val importPublicShareResult = SingleLiveEvent<PublicShareImportResult>()
     val submitPasswordResult = SingleLiveEvent<PublicShareSubmitPasswordResult>()
-    var hasBeenAuthenticated = false
+    val hasBeenAuthenticated: Boolean
+        get() = publicShareAuthToken != null
+    var publicShareAuthToken: String?
+        get() = savedStateHandle.get<String>("publicShareAuthToken:$driveId:$publicShareUuid")?.takeIf(String::isNotBlank)
+        private set(value) {
+            savedStateHandle["publicShareAuthToken:$driveId:$publicShareUuid"] = value
+        }
     var canDownloadFiles: Boolean
         get() = if (savedStateHandle.get<String>(CAPABILITIES_SHARE_UUID) == publicShareUuid) {
             savedStateHandle.get<Boolean>(CAN_DOWNLOAD_FILES) ?: canDownload
@@ -110,7 +117,7 @@ class PublicShareViewModel(application: Application, val savedStateHandle: Saved
     }
 
     fun initPublicShare() = viewModelScope.launch {
-        val apiResponse = PublicShareApiRepository.getPublicShareInfo(driveId, publicShareUuid)
+        val apiResponse = PublicShareApiRepository.getPublicShareInfo(driveId, publicShareUuid, publicShareAuthToken)
         initPublicShareResult.postValue(apiResponse)
     }
 
@@ -121,9 +128,12 @@ class PublicShareViewModel(application: Application, val savedStateHandle: Saved
             password = password,
         )
 
+        val authToken = apiResponse.acceptedAuthToken()
+        if (authToken != null) publicShareAuthToken = authToken
+
         val result = when {
             !apiResponse.isSuccess() -> PublicShareSubmitPasswordResult.Error.ApiError(apiResponse.translateError())
-            !apiResponse.isPublicSharePasswordAccepted() -> PublicShareSubmitPasswordResult.Error.Unknown
+            authToken == null -> PublicShareSubmitPasswordResult.Error.Unknown
             else -> PublicShareSubmitPasswordResult.ValidPassword
         }
 
@@ -152,6 +162,7 @@ class PublicShareViewModel(application: Application, val savedStateHandle: Saved
             destinationFolderId = destinationFolderId,
             fileIds = fileIds,
             exceptedFileIds = exceptedFileIds,
+            authToken = publicShareAuthToken,
         )
         val error = if (apiResponse.isSuccess()) null else apiResponse.translateError()
         val destinationPath = "$SHARE_URL_V1/drive/$destinationDriveId/files/$destinationFolderId"
@@ -168,6 +179,7 @@ class PublicShareViewModel(application: Application, val savedStateHandle: Saved
             driveId = driveId,
             linkUuid = publicShareUuid,
             archiveBody = archiveBody,
+            authToken = publicShareAuthToken,
         )
         val result = apiResponse.data?.let { archiveUuid -> null to archiveUuid } ?: (apiResponse.translateError() to null)
 
@@ -228,6 +240,7 @@ class PublicShareViewModel(application: Application, val savedStateHandle: Saved
                 folderId = folderId,
                 sortType = sortType,
                 cursor = cursor,
+                authToken = publicShareAuthToken,
             )
             val responseData = response.data
             if (!response.isSuccess() || responseData == null) {
@@ -281,6 +294,7 @@ class PublicShareViewModel(application: Application, val savedStateHandle: Saved
                 driveId = driveId,
                 linkUuid = publicShareUuid,
                 fileId = rootFileId,
+                authToken = publicShareAuthToken,
             )
             if (!apiResponse.isSuccess()) SentryLog.w(TAG, "downloadSharedFile: ${apiResponse.error?.code}")
             apiResponse.data
@@ -288,7 +302,7 @@ class PublicShareViewModel(application: Application, val savedStateHandle: Saved
 
         val publicShareFile = file?.apply {
             publicShareUuid = this@PublicShareViewModel.publicShareUuid
-            publicShareAuthToken = null
+            publicShareAuthToken = this@PublicShareViewModel.publicShareAuthToken
         }
         rootSharedFile.postValue(publicShareFile)
     }
@@ -300,6 +314,7 @@ class PublicShareViewModel(application: Application, val savedStateHandle: Saved
             folderId = folderFilesProviderArgs.folderId,
             sortType = folderFilesProviderArgs.order,
             cursor = currentCursor,
+            authToken = publicShareAuthToken,
         ).let {
             CursorApiResponse(
                 result = it.result,
@@ -336,7 +351,7 @@ class PublicShareViewModel(application: Application, val savedStateHandle: Saved
     private fun List<File>.addPublicShareInfo() = map {
         it.apply {
             publicShareUuid = this@PublicShareViewModel.publicShareUuid
-            publicShareAuthToken = null
+            publicShareAuthToken = this@PublicShareViewModel.publicShareAuthToken
         }
     }
 

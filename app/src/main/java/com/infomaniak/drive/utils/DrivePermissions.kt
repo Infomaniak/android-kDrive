@@ -140,7 +140,7 @@ class DrivePermissions(private val type: Type) {
         fun Activity.resultPermissions(authorized: Boolean, permissions: Array<String>) {
             if (!authorized && !shouldShowPermissionRationaleForAll(permissions)) {
                 MaterialAlertDialogBuilder(this, R.style.DialogStyle)
-                    .setTitle(R.string.androidPermissionTitle)
+                    .setTitle(R.string.permissionTitle)
                     .setMessage(permissionNeededDescriptionRes)
                     .setCancelable(false)
                     .setPositiveButton(R.string.buttonAuthorize) { _: DialogInterface?, _: Int -> openAppSettings() }

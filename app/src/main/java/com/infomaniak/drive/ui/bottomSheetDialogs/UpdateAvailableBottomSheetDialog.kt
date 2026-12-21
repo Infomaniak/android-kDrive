@@ -20,7 +20,6 @@ package com.infomaniak.drive.ui.bottomSheetDialogs
 import android.content.DialogInterface
 import android.os.Bundle
 import android.view.View
-import com.infomaniak.core.common.extensions.appName
 import com.infomaniak.core.common.extensions.goToAppStore
 import com.infomaniak.core.inappupdate.AppUpdateSettingsRepository
 import com.infomaniak.core.inappupdate.updatemanagers.InAppUpdateManager
@@ -29,6 +28,7 @@ import com.infomaniak.drive.MatomoDrive.trackInAppUpdate
 import com.infomaniak.drive.R
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import com.infomaniak.core.inappupdate.R as RInAppUpdate
 
 @AndroidEntryPoint
 class UpdateAvailableBottomSheetDialog : InformationBottomSheetDialog() {
@@ -41,7 +41,7 @@ class UpdateAvailableBottomSheetDialog : InformationBottomSheetDialog() {
         inAppUpdateManager.isUpdateBottomSheetShown = true
 
         title.setText(R.string.updateAvailableTitle)
-        description.text = getString(R.string.updateAvailableDescription, appName)
+        description.setText(RInAppUpdate.string.updateAvailableDescription)
         illu.setAnimation(R.raw.illu_upgrade)
 
         secondaryActionButton.setOnClickListener {

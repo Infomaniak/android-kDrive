@@ -270,6 +270,7 @@
     <string name="errorExternalImportInProgress">Δεν είναι δυνατή η εκτέλεση της ενέργειας στον φάκελο επειδή εκτελείται εισαγωγή από εξωτερική πηγή</string>
     <string name="errorFileAlreadyExists">Το αρχείο ή ο φάκελος υπάρχει ήδη</string>
     <string name="errorFileLocked">Αυτό το αρχείο είναι αυτή τη στιγμή ανοιχτό από άλλον χρήστη και δεν μπορεί να τροποποιηθεί</string>
+    <string name="errorFileNotFound">Παρουσιάστηκε σφάλμα κατά το άνοιγμα του αρχείου</string>
     <string name="errorFilesLimitExceeded">Έχει επιτευχθεί το όριο αρχείων στον φάκελο</string>
     <string name="errorGetBookmarkURL">Σύνδεσμος μη ανακτήσιμος</string>
     <string name="errorLeaveShare">Σφάλμα κατά τη διακοπή της κοινής χρήσης</string>
@@ -279,6 +280,7 @@
     <string name="errorMove">Σφάλμα μετακίνησης</string>
     <string name="errorNetwork">Σφάλμα δικτύου</string>
     <string name="errorNetworkDescription">Τα αποτελέσματα ενδέχεται να είναι ελλιπή</string>
+    <string name="errorNoSupportingAppFound">Το αρχείο δεν υποστηρίζεται από καμία εγκατεστημένη εφαρμογή</string>
     <string name="errorPreviewDeleted">Αυτό το αρχείο διαγράφηκε οριστικά</string>
     <string name="errorPreviewTrash">Η προεπισκόπηση αρχείου στον κάδο δεν είναι δυνατή</string>
     <string name="errorQuotaExceeded">Δεν υπάρχει αρκετός χώρος στο kDrive σας</string>
@@ -581,7 +583,9 @@
     <string name="onBoardingTitle1">Πρόσβαση στα αρχεία σας από όλες τις συσκευές σας</string>
     <string name="onBoardingTitle2">Εργαστείτε μαζί στον ίδιο χώρο και γίνετε πιο αποδοτικοί</string>
     <string name="onBoardingTitle3">Αποθηκεύστε τις αναμνήσεις σας με ασφάλεια</string>
+    <string name="openWith">Άνοιγμα με</string>
     <string name="pdfIsLocked">Το PDF σας είναι κλειδωμένο</string>
+    <string name="permissionTitle">Απαιτείται άδεια</string>
     <string name="picturesNoFile">Δεν υπάρχουν φωτογραφίες αυτήν την περίοδο</string>
     <plurals name="preparingToUpload">
         <item quantity="one">Προετοιμασία της μεταφόρτωσης %d αρχείου</item>
@@ -749,6 +753,7 @@
         <item quantity="other">%d αντικείμενα ανακτήθηκαν στην αρχική τους θέση</item>
     </plurals>
     <string name="updateInstallButton">Εγκατάσταση</string>
+    <string name="updateReadyTitle">Ενημέρωση έτοιμη</string>
     <string name="uploadCancelDescription">Η μεταφόρτωση ακυρώθηκε από τον χρήστη</string>
     <string name="uploadCancelTitle">Μεταφόρτωση ακυρώθηκε</string>
     <string name="uploadErrorTitle">Σφάλμα μεταφόρτωσης</string>

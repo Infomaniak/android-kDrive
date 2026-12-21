@@ -92,7 +92,6 @@ class PublicSharePasswordFragment : Fragment() {
         publicShareViewModel.submitPasswordResult.observe(viewLifecycleOwner) { submitPasswordResult ->
             when (submitPasswordResult) {
                 PublicShareSubmitPasswordResult.ValidPassword -> {
-                    publicShareViewModel.hasBeenAuthenticated = true
                     publicShareViewModel.initPublicShare()
                 }
                 is PublicShareSubmitPasswordResult.Error -> {

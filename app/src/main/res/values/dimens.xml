@@ -17,6 +17,11 @@
   -->
 <resources>
 
+    <dimen name="buttonHeight">60dp</dimen>
+    <dimen name="cardViewRadius">6dp</dimen>
+    <dimen name="radius">10dp</dimen>
+    <dimen name="recyclerViewPaddingBottom">120dp</dimen>
+    <dimen name="standardHeightCardview">180dp</dimen>
     <dimen name="bottomNavigationRadius">30dp</dimen>
     <dimen name="bottomNavigationMargin">22dp</dimen>
     <dimen name="h1">28sp</dimen>
