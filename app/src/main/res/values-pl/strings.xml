@@ -83,6 +83,7 @@
     <string name="allUserAnonymous">Anonimowy</string>
     <string name="allVideo">Filmy</string>
     <string name="allYesterday">Wczoraj</string>
+    <string name="androidPermissionTitle">Wymagane uprawnienia</string>
     <string name="appSecurityDescription">Chroń dostęp do aplikacji, włączając blokadę telefonu.</string>
     <string name="appSecurityTitle">Blokada aplikacji</string>
     <string name="backgroundSyncCheckboxTitle">Podjąłem odpowiednie kroki</string>
@@ -280,6 +281,7 @@
     <string name="errorExternalImportInProgress">Nie można wykonać akcji na folderze, ponieważ trwa import zewnętrzny</string>
     <string name="errorFileAlreadyExists">Plik lub folder już istnieje</string>
     <string name="errorFileLocked">Ten plik jest obecnie otwarty przez innego użytkownika i nie może być zmodyfikowany</string>
+    <string name="errorFileNotFound">Wystąpił błąd podczas otwierania pliku</string>
     <string name="errorFilesLimitExceeded">Osiągnięto limit plików w folderze</string>
     <string name="errorGetBookmarkURL">Nieodzyskiwalny link</string>
     <string name="errorLeaveShare">Błąd podczas zatrzymywania udostępniania</string>
@@ -289,6 +291,7 @@
     <string name="errorMove">Błąd przenoszenia</string>
     <string name="errorNetwork">Błąd sieci</string>
     <string name="errorNetworkDescription">Wyniki mogą być niekompletne</string>
+    <string name="errorNoSupportingAppFound">Ten plik nie jest obsługiwany przez żadną zainstalowaną aplikację</string>
     <string name="errorPreviewDeleted">Ten plik został trwale usunięty</string>
     <string name="errorPreviewTrash">Podgląd pliku w koszu nie jest możliwy</string>
     <string name="errorQuotaExceeded">Brak miejsca na Twoim kDrive</string>
@@ -637,6 +640,7 @@
     <string name="onBoardingTitle1">Uzyskaj dostęp do swoich plików na wszystkich urządzeniach</string>
     <string name="onBoardingTitle2">Pracuj razem w jednym miejscu i bądź bardziej efektywny</string>
     <string name="onBoardingTitle3">Zapisuj swoje wspomnienia bezpiecznie</string>
+    <string name="openWith">Otwórz za pomocą</string>
     <string name="pdfIsLocked">Twój PDF jest zablokowany</string>
     <string name="picturesNoFile">Brak zdjęć w tym momencie</string>
     <plurals name="preparingToUpload">
@@ -817,6 +821,7 @@
         <item quantity="other">Przywrócono %d elementów do ich pierwotnej lokalizacji</item>
     </plurals>
     <string name="updateInstallButton">Zainstaluj</string>
+    <string name="updateReadyTitle">Aktualizacja gotowa</string>
     <string name="uploadCancelDescription">Przesyłanie zostało anulowane przez użytkownika</string>
     <string name="uploadCancelTitle">Anulowane przesyłanie</string>
     <string name="uploadErrorTitle">Błąd przesyłania</string>

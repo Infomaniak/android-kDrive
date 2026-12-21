@@ -81,6 +81,7 @@
     <string name="allUserAnonymous">Anonym</string>
     <string name="allVideo">Videoer</string>
     <string name="allYesterday">I går</string>
+    <string name="androidPermissionTitle">Tillatelse påkrevd</string>
     <string name="appSecurityDescription">Beskytt tilgangen til appen ved å aktivere telefonlåsen.</string>
     <string name="appSecurityTitle">Applås</string>
     <string name="backgroundSyncCheckboxTitle">Jeg har gjort det nødvendige</string>
@@ -270,6 +271,7 @@
     <string name="errorExternalImportInProgress">Kan ikke utføre handling på mappen fordi en ekstern import pågår</string>
     <string name="errorFileAlreadyExists">Fil eller mappe finnes allerede</string>
     <string name="errorFileLocked">Denne filen er for øyeblikket åpen av en annen bruker og kan ikke endres</string>
+    <string name="errorFileNotFound">Det oppstod en feil under åpning av filen</string>
     <string name="errorFilesLimitExceeded">Grensen for filer i mappen er nådd</string>
     <string name="errorGetBookmarkURL">Ikke-gjenopprettbar lenke</string>
     <string name="errorLeaveShare">Feil ved avslutning av deling</string>
@@ -279,6 +281,7 @@
     <string name="errorMove">Feil ved flytting</string>
     <string name="errorNetwork">Nettverksfeil</string>
     <string name="errorNetworkDescription">Resultatene kan være ufullstendige</string>
+    <string name="errorNoSupportingAppFound">Ingen installert applikasjon støtter denne filen</string>
     <string name="errorPreviewDeleted">Denne filen har blitt permanent slettet</string>
     <string name="errorPreviewTrash">Forhåndsvisning av en fil i papirkurven er ikke mulig</string>
     <string name="errorQuotaExceeded">Ikke nok plass på din kDrive</string>
@@ -581,6 +584,7 @@
     <string name="onBoardingTitle1">Få tilgang til filene dine på alle dine enheter</string>
     <string name="onBoardingTitle2">Jobb sammen på ett sted og bli mer effektiv</string>
     <string name="onBoardingTitle3">Lagre minnene dine trygt</string>
+    <string name="openWith">Åpne med</string>
     <string name="pdfIsLocked">PDF-en din er låst</string>
     <string name="picturesNoFile">Ingen bilder for øyeblikket</string>
     <plurals name="preparingToUpload">
@@ -749,6 +753,7 @@
         <item quantity="other">%d elementer gjenopprettet til opprinnelig plassering</item>
     </plurals>
     <string name="updateInstallButton">Installer</string>
+    <string name="updateReadyTitle">Oppdatering klar</string>
     <string name="uploadCancelDescription">Opplasting avbrutt av brukeren</string>
     <string name="uploadCancelTitle">Opplasting avbrutt</string>
     <string name="uploadErrorTitle">Feil ved opplasting</string>

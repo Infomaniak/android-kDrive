@@ -81,6 +81,7 @@
     <string name="allUserAnonymous">Anónimo</string>
     <string name="allVideo">Vídeos</string>
     <string name="allYesterday">Ontem</string>
+    <string name="androidPermissionTitle">Permissão necessária</string>
     <string name="appSecurityDescription">Proteja o acesso à sua aplicação ativando o bloqueio do seu telemóvel.</string>
     <string name="appSecurityTitle">Bloqueio da aplicação</string>
     <string name="backgroundSyncCheckboxTitle">Fiz o necessário</string>
@@ -270,6 +271,7 @@
     <string name="errorExternalImportInProgress">Não é possível efetuar a ação na pasta porque uma importação externa está em progresso</string>
     <string name="errorFileAlreadyExists">O ficheiro ou pasta já existe</string>
     <string name="errorFileLocked">Este ficheiro está atualmente aberto por outro utilizador e não pode ser modificado</string>
+    <string name="errorFileNotFound">Ocorreu um erro ao abrir o ficheiro</string>
     <string name="errorFilesLimitExceeded">Limite de ficheiros na pasta atingido</string>
     <string name="errorGetBookmarkURL">Link não recuperável</string>
     <string name="errorLeaveShare">Erro ao parar a partilha</string>
@@ -279,6 +281,7 @@
     <string name="errorMove">Erro ao mover</string>
     <string name="errorNetwork">Erro de rede</string>
     <string name="errorNetworkDescription">Os resultados podem estar incompletos</string>
+    <string name="errorNoSupportingAppFound">Nenhuma aplicação instalada suporta este ficheiro</string>
     <string name="errorPreviewDeleted">Este ficheiro foi eliminado permanentemente</string>
     <string name="errorPreviewTrash">Não é possível pré-visualizar um ficheiro na reciclagem</string>
     <string name="errorQuotaExceeded">Espaço insuficiente no seu kDrive</string>
@@ -581,6 +584,7 @@
     <string name="onBoardingTitle1">Aceda aos seus ficheiros em todos os seus dispositivos</string>
     <string name="onBoardingTitle2">Trabalhe em conjunto no mesmo local e ganhe eficiência</string>
     <string name="onBoardingTitle3">Guarde as suas memórias em segurança</string>
+    <string name="openWith">Abrir com</string>
     <string name="pdfIsLocked">O seu PDF está bloqueado</string>
     <string name="picturesNoFile">Nenhuma foto de momento</string>
     <plurals name="preparingToUpload">
@@ -749,6 +753,7 @@
         <item quantity="other">%d itens recuperados na sua localização original</item>
     </plurals>
     <string name="updateInstallButton">Instalar</string>
+    <string name="updateReadyTitle">Atualização pronta</string>
     <string name="uploadCancelDescription">Carregamento cancelado pelo utilizador</string>
     <string name="uploadCancelTitle">Carregamento cancelado</string>
     <string name="uploadErrorTitle">Erro no carregamento</string>

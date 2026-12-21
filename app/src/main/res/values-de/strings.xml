@@ -81,6 +81,7 @@
     <string name="allUserAnonymous">Anonym</string>
     <string name="allVideo">Videos</string>
     <string name="allYesterday">Gestern</string>
+    <string name="androidPermissionTitle">Erlaubnis erforderlich</string>
     <string name="appSecurityDescription">Schützen Sie den Zugang zu Ihrer Anwendung, indem Sie die Sperre Ihres Telefons aktivieren.</string>
     <string name="appSecurityTitle">Sperrung der Anwendung</string>
     <string name="backgroundSyncCheckboxTitle">Ich habe das Notwendige getan</string>
@@ -270,6 +271,7 @@
     <string name="errorExternalImportInProgress">Der Ordner kann nicht bearbeitet werden, da ein externer Import im Gange ist</string>
     <string name="errorFileAlreadyExists">Datei oder Ordner existiert bereits</string>
     <string name="errorFileLocked">Diese Datei ist bereits von einem Benutzer geöffnet und kann nicht verändert werden</string>
+    <string name="errorFileNotFound">Beim Öffnen dieser Datei ist ein Fehler aufgetreten</string>
     <string name="errorFilesLimitExceeded">Limit der Dateien im Ordner erreicht</string>
     <string name="errorGetBookmarkURL">Link nicht wiederherstellbar</string>
     <string name="errorLeaveShare">Fehler beim Abbrechen der Freigabe</string>
@@ -279,6 +281,7 @@
     <string name="errorMove">Fehler beim Verschieben</string>
     <string name="errorNetwork">Verbindungsproblem</string>
     <string name="errorNetworkDescription">Die Ergebnisse können unvollständig sein</string>
+    <string name="errorNoSupportingAppFound">Diese Datei wird von keiner installierten Anwendung unterstützt</string>
     <string name="errorPreviewDeleted">Diese Datei wurde endgültig gelöscht</string>
     <string name="errorPreviewTrash">Die Vorschau auf eine Datei im Papierkorb ist nicht verfügbar</string>
     <string name="errorQuotaExceeded">Unzureichender Platz auf Ihrem kDrive</string>
@@ -581,6 +584,7 @@
     <string name="onBoardingTitle1">Greifen Sie über alle Ihre Geräte auf Ihre Dateien zu</string>
     <string name="onBoardingTitle2">Arbeiten Sie am selben Ort zusammen und werden Sie effizienter</string>
     <string name="onBoardingTitle3">Speichern Sie Ihre Erinnerungen völlig sicher</string>
+    <string name="openWith">Öffnen mit</string>
     <string name="pdfIsLocked">Ihr PDF ist gesperrt</string>
     <string name="picturesNoFile">Derzeit kein Foto</string>
     <plurals name="preparingToUpload">
@@ -749,6 +753,7 @@
         <item quantity="other">%d Elemente am ursprünglichen Ort wiederhergestellt</item>
     </plurals>
     <string name="updateInstallButton">Installieren</string>
+    <string name="updateReadyTitle">Update bereit</string>
     <string name="uploadCancelDescription">Der Import wurde vom Benutzer abgebrochen</string>
     <string name="uploadCancelTitle">Import abgebrochen</string>
     <string name="uploadErrorTitle">Fehler beim Import</string>

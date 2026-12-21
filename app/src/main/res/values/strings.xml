@@ -81,6 +81,7 @@
     <string name="allUserAnonymous">Anonymous</string>
     <string name="allVideo">Videos</string>
     <string name="allYesterday">Yesterday</string>
+    <string name="androidPermissionTitle">Permission required</string>
     <string name="appSecurityDescription">Protect access to your app by enabling your phone lock.</string>
     <string name="appSecurityTitle">App lock</string>
     <string name="backgroundSyncCheckboxTitle">I’ve taken the appropriate steps</string>
@@ -270,6 +271,7 @@
     <string name="errorExternalImportInProgress">Cannot perform action on the folder because an external import is in progress</string>
     <string name="errorFileAlreadyExists">File or folder already exists</string>
     <string name="errorFileLocked">This file is currently opened by another user and cannot be modified</string>
+    <string name="errorFileNotFound">An error has occurred while opening the file</string>
     <string name="errorFilesLimitExceeded">Limit of files in folder reached</string>
     <string name="errorGetBookmarkURL">Non-recoverable link</string>
     <string name="errorLeaveShare">Error when stopping sharing</string>
@@ -279,6 +281,7 @@
     <string name="errorMove">Move error</string>
     <string name="errorNetwork">Network error</string>
     <string name="errorNetworkDescription">Results may be incomplete</string>
+    <string name="errorNoSupportingAppFound">This file is not supported by any installed application</string>
     <string name="errorPreviewDeleted">This file has been permanently deleted</string>
     <string name="errorPreviewTrash">Previewing a file in the trash is not possible</string>
     <string name="errorQuotaExceeded">Not enough space on your kDrive</string>
@@ -581,6 +584,7 @@
     <string name="onBoardingTitle1">Access your files on all your devices</string>
     <string name="onBoardingTitle2">Work together in one place and become more efficient</string>
     <string name="onBoardingTitle3">Save your memories securely</string>
+    <string name="openWith">Open with</string>
     <string name="pdfIsLocked">Your PDF is locked</string>
     <string name="picturesNoFile">No photo at this time</string>
     <plurals name="preparingToUpload">
@@ -749,6 +753,7 @@
         <item quantity="other">%d items recovered to their original location</item>
     </plurals>
     <string name="updateInstallButton">Install</string>
+    <string name="updateReadyTitle">Update ready</string>
     <string name="uploadCancelDescription">Upload cancelled by the user</string>
     <string name="uploadCancelTitle">Upload cancelled</string>
     <string name="uploadErrorTitle">Upload error</string>
