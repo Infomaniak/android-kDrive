@@ -24,12 +24,14 @@ import com.infomaniak.drive.data.models.DropBox
 import com.infomaniak.drive.data.models.drive.Drive
 import com.infomaniak.drive.data.models.drive.MaintenanceType.MaintenanceTypeValue
 import com.infomaniak.drive.ui.publicShare.acceptedAuthToken
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.decodeFromString
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 
 /** Covers the places where the OpenAPI spec and the real/app payload shapes differ. */
 class SpecDiscrepancyTest {
@@ -120,5 +122,18 @@ class SpecDiscrepancyTest {
         assertNotNull(response.error)
         assertEquals("password_not_valid", response.error?.code)
         assertNull(response.acceptedAuthToken())
+    }
+
+    @Test
+    fun publicShareAuthRejectsMalformedPayloads() {
+        listOf(
+            "[]", "42", "\"true\"", "\"token\"", "{}",
+            """{"token":null}""", """{"token":false}""", """{"token":42}""",
+            """{"token":{}}""", """{"token":[]}""", """{"token":""}""", """{"token":" "}""",
+        ).forEach { data ->
+            assertThrows<SerializationException> {
+                decode<PublicShareToken>("""{"result":"success","data":$data}""")
+            }
+        }
     }
 }

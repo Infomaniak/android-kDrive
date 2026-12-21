@@ -66,9 +66,13 @@ class PublicShareViewModel(application: Application, val savedStateHandle: Saved
     val initPublicShareResult = SingleLiveEvent<ApiResponse<ShareLink>>()
     val importPublicShareResult = SingleLiveEvent<PublicShareImportResult>()
     val submitPasswordResult = SingleLiveEvent<PublicShareSubmitPasswordResult>()
-    var hasBeenAuthenticated = false
-    var publicShareAuthToken: String? = null
-        private set
+    val hasBeenAuthenticated: Boolean
+        get() = publicShareAuthToken != null
+    var publicShareAuthToken: String?
+        get() = savedStateHandle.get<String>("publicShareAuthToken:$driveId:$publicShareUuid")?.takeIf(String::isNotBlank)
+        private set(value) {
+            savedStateHandle["publicShareAuthToken:$driveId:$publicShareUuid"] = value
+        }
     var canDownloadFiles: Boolean
         get() = if (savedStateHandle.get<String>(CAPABILITIES_SHARE_UUID) == publicShareUuid) {
             savedStateHandle.get<Boolean>(CAN_DOWNLOAD_FILES) ?: canDownload

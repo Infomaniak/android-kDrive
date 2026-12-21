@@ -18,6 +18,7 @@
 package com.infomaniak.drive.data.api.publicshare
 
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
@@ -26,14 +27,14 @@ import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.booleanOrNull
 
 @Serializable(with = PublicShareTokenSerializer::class)
 data class PublicShareToken(val token: String = "")
 
 /**
  * The OpenAPI spec documents the auth `data` as a boolean, but the API returns a `{"token": "…"}` object that must be
- * sent back as `sharelink_token` on every following call. Accept both shapes; a non-object yields a blank token.
+ * sent back as `sharelink_token` on every following call. Only the documented booleans yield a blank token.
  */
 object PublicShareTokenSerializer : KSerializer<PublicShareToken> {
 
@@ -47,7 +48,13 @@ object PublicShareTokenSerializer : KSerializer<PublicShareToken> {
 
     override fun deserialize(decoder: Decoder): PublicShareToken {
         val element = (decoder as JsonDecoder).decodeJsonElement()
-        val token = ((element as? JsonObject)?.get("token") as? JsonPrimitive)?.contentOrNull
-        return PublicShareToken(token.orEmpty())
+        if (element is JsonPrimitive && !element.isString && element.booleanOrNull != null) {
+            return PublicShareToken()
+        }
+        val token = (element as? JsonObject)?.get("token") as? JsonPrimitive
+        if (token == null || !token.isString || token.content.isBlank()) {
+            throw SerializationException("Expected a non-blank public share token string or a boolean")
+        }
+        return PublicShareToken(token.content)
     }
 }
