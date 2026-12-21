@@ -73,6 +73,15 @@ object ApiRoutes {
             "&actions[]=collaborative_folder_update" +
             "&actions[]=collaborative_folder_delete"
 
+    private const val listingWatchers = "watchers[]=file" +
+            "&watchers[]=file_access" +
+            "&watchers[]=file_category" +
+            "&watchers[]=file_color" +
+            "&watchers[]=file_favorite" +
+            "&watchers[]=file_shared" +
+            "&watchers[]=share_link" +
+            "&watchers[]=dropbox"
+
     private const val ADDITIONAL_ACTIONS = "&actions[]=file_access" +
             "&actions[]=comment_create" +
             "&actions[]=comment_update" +
@@ -264,7 +273,7 @@ object ApiRoutes {
         "${fileURL(driveId, parentId)}/files?$fileWithQuery&${orderQuery(order)}"
 
     fun getListingFiles(driveId: Int, folderId: Int, order: SortType) =
-        "${fileURL(driveId, folderId)}/listing?$listingFilesWithQuery&${orderQuery(order)}"
+        "${fileURL(driveId, folderId)}/listing?$listingFilesWithQuery&$listingWatchers&${orderQuery(order)}"
 
     fun getMoreListingFiles(driveId: Int, folderId: Int, order: SortType) =
         "${fileURL(driveId, folderId)}/listing/continue?$listingFilesWithQuery&${orderQuery(order)}"
