@@ -19,16 +19,19 @@ package com.infomaniak.drive.data.api
 
 import com.infomaniak.core.network.api.ApiController
 import com.infomaniak.core.network.models.ApiResponse
+import com.infomaniak.drive.data.api.publicshare.PublicShareToken
 import com.infomaniak.drive.data.models.DropBox
 import com.infomaniak.drive.data.models.drive.Drive
 import com.infomaniak.drive.data.models.drive.MaintenanceType.MaintenanceTypeValue
-import com.infomaniak.drive.ui.publicShare.isPublicSharePasswordAccepted
+import com.infomaniak.drive.ui.publicShare.acceptedAuthToken
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.decodeFromString
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 
 /** Covers the places where the OpenAPI spec and the real/app payload shapes differ. */
 class SpecDiscrepancyTest {
@@ -93,27 +96,44 @@ class SpecDiscrepancyTest {
     }
 
     @Test
-    fun publicShareAuthReturnsBoolean() {
-        val response = decode<Boolean>("""{"result":"success","data":true}""")
+    fun publicShareAuthReturnsTokenObject() {
+        val response = decode<PublicShareToken>("""{"result":"success","data":{"token":"abc.def"}}""")
         assertTrue(response.isSuccess())
-        assertEquals(true, response.data)
-        assertTrue(response.isPublicSharePasswordAccepted())
+        assertEquals("abc.def", response.acceptedAuthToken())
+    }
 
-        val rejected = decode<Boolean>("""{"result":"success","data":false}""")
-        assertTrue(rejected.isSuccess())
-        assertEquals(false, rejected.data)
-        assertTrue(!rejected.isPublicSharePasswordAccepted())
+    @Test
+    fun publicShareAuthSpecBooleanYieldsNoToken() {
+        // The spec documents a boolean: decoding must not crash, and the app reports an unknown error without a token.
+        listOf("true", "false").forEach {
+            val response = decode<PublicShareToken>("""{"result":"success","data":$it}""")
+            assertTrue(response.isSuccess())
+            assertNull(response.acceptedAuthToken())
+        }
     }
 
     @Test
     fun publicShareAuthErrorPayload() {
-        val response = decode<Boolean>(
+        val response = decode<PublicShareToken>(
             """{"result":"error","error":{"code":"password_not_valid","description":"Wrong password"}}"""
         )
         assertTrue(!response.isSuccess())
         assertNull(response.data)
         assertNotNull(response.error)
         assertEquals("password_not_valid", response.error?.code)
-        assertTrue(!response.isPublicSharePasswordAccepted())
+        assertNull(response.acceptedAuthToken())
+    }
+
+    @Test
+    fun publicShareAuthRejectsMalformedPayloads() {
+        listOf(
+            "[]", "42", "\"true\"", "\"token\"", "{}",
+            """{"token":null}""", """{"token":false}""", """{"token":42}""",
+            """{"token":{}}""", """{"token":[]}""", """{"token":""}""", """{"token":" "}""",
+        ).forEach { data ->
+            assertThrows<SerializationException> {
+                decode<PublicShareToken>("""{"result":"success","data":$data}""")
+            }
+        }
     }
 }
