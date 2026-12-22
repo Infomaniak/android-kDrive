@@ -28,10 +28,6 @@ import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.util.Log
 import androidx.test.core.app.ApplicationProvider
-import com.infomaniak.core.network.api.ApiController
-import com.infomaniak.core.network.models.ApiResponse
-import com.infomaniak.drive.data.api.ApiRoutes.uploadFileDirectlyUrl
-import com.infomaniak.drive.data.api.UploadTask.Companion.ConflictOption
 import com.infomaniak.drive.data.cache.DriveInfosController
 import com.infomaniak.drive.data.cache.FileController
 import com.infomaniak.drive.data.cache.FolderFilesProvider
@@ -41,7 +37,6 @@ import com.infomaniak.drive.data.models.UserDrive
 import com.infomaniak.drive.utils.AccountUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
-import okhttp3.OkHttpClient
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.DisplayName
@@ -508,57 +503,99 @@ class SafSetup private constructor(
     val level1DocId: String,
     val level2DocId: String,
     val bigDocId: String,
+    val bigActualCount: Int = 0,
 ) {
 
     companion object {
         private const val TAG = "SAFRepro"
         private const val DRIVE_SEP = "@"
 
+        private const val BIG_ENTRIES = 60
+
         fun create(context: Context): SafSetup? {
             val user = runBlocking(Dispatchers.IO) { AccountUtils.requestCurrentUser() }
             if (user == null) return null
 
-            val drives = DriveInfosController.getDrives(user.id)
-            val drive = drives.firstOrNull { !it.maintenance } ?: drives.firstOrNull()
-            if (drive == null) {
+            val drives = DriveInfosController.getDrives(user.id).filter { !it.maintenance }
+            SafReproTest.reportLine("BOOTSTRAP: drives=" + drives.joinToString { "'${it.name}'#${it.id}" })
+            if (drives.isEmpty()) {
                 SafReproTest.reportLine("BOOTSTRAP: user logged in but no drive found")
                 return null
             }
 
-            val userDrive = UserDrive(user.id, drive.id)
-            val okHttpClient = runBlocking(Dispatchers.IO) { AccountUtils.getHttpClient(user.id) }
-            val driveRootDocId = "${user.id}/${drive.name}$DRIVE_SEP${drive.id}/1"
+            // Read-only account (createFolder denied on all drives): discover an existing nested
+            // tree instead of creating one. Repro of #2162 only needs listings.
+            for (drive in drives) {
+                val driveUserDrive = UserDrive(user.id, drive.id)
+                val driveRootDocId = "${user.id}/${drive.name}$DRIVE_SEP${drive.id}/1"
+                try {
+                    val rootChildren = listRemoteChildren(1, driveUserDrive).filter { it.isFolder() }
+                    for (parent in rootChildren) {
+                        val parentDocId = "${user.id}/${drive.name}$DRIVE_SEP${drive.id}/${parent.id}"
+                        val parentChildren = listRemoteChildren(parent.id, driveUserDrive).filter { it.isFolder() }
+                        for (vault in parentChildren) {
+                            val vaultDocId = "${user.id}/${drive.name}$DRIVE_SEP${drive.id}/${vault.id}"
+                            val vaultChildren = listRemoteChildren(vault.id, driveUserDrive).filter { it.isFolder() }
+                            for (level1 in vaultChildren) {
+                                val level1DocId = "${user.id}/${drive.name}$DRIVE_SEP${drive.id}/${level1.id}"
+                                val level1Children = listRemoteChildren(level1.id, driveUserDrive)
+                                val level2Folder = level1Children.firstOrNull { it.isFolder() }
+                                if (level2Folder == null) continue
+                                val level2DocId = "${user.id}/${drive.name}$DRIVE_SEP${drive.id}/${level2Folder.id}"
+                                SafReproTest.reportLine(
+                                    "BOOTSTRAP TREE FOUND on '${drive.name}'#${drive.id}: " +
+                                            "parent=${parent.name}#${parent.id} vault=${vault.name}#${vault.id} " +
+                                            "level1=${level1.name}#${level1.id} level2=${level2Folder.name}#${level2Folder.id}"
+                                )
+                                val big = findBigFolder(driveUserDrive, rootChildren + parentChildren + vaultChildren + level1Children)
+                                return SafSetup(
+                                    userId = user.id,
+                                    driveId = drive.id,
+                                    driveName = drive.name,
+                                    driveRootDocId = driveRootDocId,
+                                    parentDocId = parentDocId,
+                                    vaultDocId = vaultDocId,
+                                    level1DocId = level1DocId,
+                                    level2DocId = level2DocId,
+                                    bigDocId = big?.let { "${user.id}/${drive.name}$DRIVE_SEP${drive.id}/${it.id}" }
+                                        ?: vaultDocId,
+                                    bigActualCount = big?.let { bigCountCache[it.id] } ?: 0,
+                                )
+                            }
+                        }
+                    }
+                    SafReproTest.reportLine("BOOTSTRAP: no 3-level nested tree in drive '${drive.name}'#${drive.id}")
+                } catch (e: Exception) {
+                    SafReproTest.reportLine("BOOTSTRAP: drive '${drive.name}'#${drive.id} discovery failed: ${e.message}")
+                }
+            }
+            SafReproTest.reportLine("BOOTSTRAP FAILED: no nested tree found in any drive")
+            return null
+        }
 
-            SafReproTest.reportLine("BOOTSTRAP: user=${user.id} drive='${drive.name}'#${drive.id} rootDocId=$driveRootDocId")
+        private val bigCountCache = mutableMapOf<Int, Int>()
 
-            val driveRootId = 1
-            val parentId = ensureFolder(driveRootId, driveRootDocId, "SAFReproParent", userDrive)
-            val parentDocId = "${user.id}/${drive.name}$DRIVE_SEP${drive.id}/$parentId"
-            val vaultId = ensureFolder(parentId, parentDocId, "Vault", userDrive)
-            val vaultDocId = "${user.id}/${drive.name}$DRIVE_SEP${drive.id}/$vaultId"
-            val level1Id = ensureFolder(vaultId, vaultDocId, "Level1", userDrive)
-            val level1DocId = "${user.id}/${drive.name}$DRIVE_SEP${drive.id}/$level1Id"
-            val level2Id = ensureFolder(level1Id, level1DocId, "Level2", userDrive)
-            val level2DocId = "${user.id}/${drive.name}$DRIVE_SEP${drive.id}/$level2Id"
-
-            val bigId = ensureFolder(driveRootId, driveRootDocId, "SAFReproBig", userDrive)
-            val bigDocId = "${user.id}/${drive.name}$DRIVE_SEP${drive.id}/$bigId"
-            ensureBigFolderContent(bigId, drive.id, userDrive, okHttpClient)
-
-            SafReproTest.reportLine(
-                "BOOTSTRAP DONE: parent=$parentId vault=$vaultId level1=$level1Id level2=$level2Id big=$bigId"
-            )
-            return SafSetup(
-                userId = user.id,
-                driveId = drive.id,
-                driveName = drive.name,
-                driveRootDocId = driveRootDocId,
-                parentDocId = parentDocId,
-                vaultDocId = vaultDocId,
-                level1DocId = level1DocId,
-                level2DocId = level2DocId,
-                bigDocId = bigDocId,
-            )
+        /** Finds an existing folder with the most children (ideally >= 50, no creation possible). */
+        private fun findBigFolder(
+            userDrive: UserDrive,
+            candidates: List<File>,
+        ): File? {
+            var best: File? = null
+            var bestCount = -1
+            for (folder in candidates.filter { it.isFolder() }.distinctBy { it.id }) {
+                val count = try {
+                    listRemoteChildren(folder.id, userDrive).also { bigCountCache[folder.id] = it.size }.size
+                } catch (ignored: Exception) {
+                    continue
+                }
+                if (count > bestCount) {
+                    best = folder
+                    bestCount = count
+                }
+                if (count >= 60) break
+            }
+            SafReproTest.reportLine("BOOTSTRAP: biggest folder = ${best?.name}#${best?.id} with $bestCount children")
+            return best
         }
 
         /** Lists the remote children of [parentFileId] via the same code path as the provider. */
@@ -576,45 +613,5 @@ class SafSetup private constructor(
             return files
         }
 
-        private fun ensureFolder(parentFileId: Int, parentDocId: String, name: String, userDrive: UserDrive): Int {
-            val existing = listRemoteChildren(parentFileId, userDrive)
-                .firstOrNull { it.name == name && it.isFolder() }
-            if (existing != null) {
-                SafReproTest.reportLine("BOOTSTRAP: '$name' already exists under $parentDocId (id=${existing.id})")
-                return existing.id
-            }
-            val response = runBlocking(Dispatchers.IO) {
-                FileController.createFolder(name, parentFileId, true, userDrive)
-            }
-            val created = response.data
-            checkNotNull(created) { "createFolder('$name') failed: ${response.error}" }
-            FileController.addFileTo(parentFileId, created, userDrive)
-            SafReproTest.reportLine("BOOTSTRAP: created folder '$name' (id=${created.id}) under $parentDocId")
-            return created.id
-        }
-
-        private fun ensureBigFolderContent(bigFolderId: Int, driveId: Int, userDrive: UserDrive, okHttpClient: OkHttpClient) {
-            val existing = listRemoteChildren(bigFolderId, userDrive).map { it.name }.toSet()
-            val missing = (0 until 60).map { "saf_big_file_%02d.txt".format(it) }.filter { it !in existing }
-            SafReproTest.reportLine("BOOTSTRAP: big folder has ${existing.size} entries, creating ${missing.size} files")
-            missing.forEachIndexed { index, fileName ->
-                val url = uploadFileDirectlyUrl(
-                    driveId = driveId,
-                    directoryId = bigFolderId,
-                    fileName = fileName,
-                    fileSize = 0L,
-                    conflictOption = ConflictOption.RENAME,
-                )
-                val response = ApiController.callApiBlocking<ApiResponse<File>>(
-                    url,
-                    ApiController.ApiMethod.POST,
-                    okHttpClient = okHttpClient,
-                )
-                if (response.data == null) {
-                    SafReproTest.reportLine("BOOTSTRAP: failed creating '$fileName': ${response.error}")
-                }
-                if ((index + 1) % 10 == 0) SafReproTest.reportLine("BOOTSTRAP: ${index + 1}/${missing.size} files created")
-            }
-        }
     }
 }
