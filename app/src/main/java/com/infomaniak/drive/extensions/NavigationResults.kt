@@ -41,9 +41,7 @@ internal fun <T> Fragment.getBackNavigationResult(key: String, onResult: (T) -> 
     val entry = findNavController().currentBackStackEntry
     val observer = LifecycleEventObserver { _, event ->
         if (event == Event.ON_START || event == Event.ON_RESUME) {
-            entry?.savedStateHandle?.takeIf { it.contains(key) }?.let { state ->
-                state.remove<T>(key)?.let(onResult)
-            }
+            entry?.savedStateHandle?.remove<T>(key)?.let(onResult)
         }
     }
 
