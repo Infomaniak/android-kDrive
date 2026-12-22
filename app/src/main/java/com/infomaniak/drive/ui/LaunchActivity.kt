@@ -29,7 +29,6 @@ import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import com.infomaniak.core.auth.backup.RestoreFromBackupManager
 import com.infomaniak.core.auth.backup.RestoringFromBackupFailedScreen
-import com.infomaniak.core.legacy.extensions.setDefaultLocaleIfNeeded
 import com.infomaniak.core.network.models.ApiError
 import com.infomaniak.core.network.models.ApiResponseStatus
 import com.infomaniak.core.network.models.exceptions.NetworkException
@@ -56,6 +55,7 @@ import com.infomaniak.drive.data.models.deeplink.DeeplinkType.Companion.putIfNee
 import com.infomaniak.drive.data.models.deeplink.DeeplinkType.DeeplinkAction
 import com.infomaniak.drive.data.services.UploadWorker
 import com.infomaniak.drive.databinding.ActivityLaunchBinding
+import com.infomaniak.drive.extensions.setDefaultLocaleIfNeeded
 import com.infomaniak.drive.ui.LaunchArgsType.Deeplink
 import com.infomaniak.drive.ui.LaunchArgsType.Notification
 import com.infomaniak.drive.ui.LaunchArgsType.Shortcut
