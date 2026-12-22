@@ -54,10 +54,10 @@ class CloudStorageProviderShareDocumentIdTest {
 
         val documentId = CloudStorageProvider.createSharedWithMeFileDocumentId(userId = 3356077, file)!!
 
-        assertEquals(3356077, CloudStorageProvider.getUserId(documentId).toInt())
-        assertTrue(CloudStorageProvider.comeFromSharedWithMe(documentId))
-        assertEquals(4963000, CloudStorageProvider.getDriveFromDocId(documentId).id)
-        assertEquals(6, CloudStorageProvider.getFileIdFromDocumentId(documentId))
+        assertEquals(3356077, DocumentIds.getUserId(documentId).toInt())
+        assertTrue(DocumentIds.comeFromSharedWithMe(documentId))
+        assertEquals(4963000, DocumentIds.getDriveFromDocId(documentId).id)
+        assertEquals(6, DocumentIds.getFileIdFromDocumentId(documentId))
     }
 
     @Test
