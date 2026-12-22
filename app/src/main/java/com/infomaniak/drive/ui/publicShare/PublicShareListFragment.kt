@@ -63,7 +63,7 @@ import com.infomaniak.drive.views.FileInfoActionsView.OnItemClickListener.Compan
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.invoke
 import kotlinx.coroutines.launch
-import com.infomaniak.core.legacy.R as RCore
+import com.infomaniak.core.common.R as RCore
 
 class PublicShareListFragment : FileListFragment() {
 
