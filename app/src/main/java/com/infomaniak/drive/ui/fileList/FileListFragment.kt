@@ -45,7 +45,6 @@ import com.google.android.material.appbar.MaterialToolbar
 import com.infomaniak.core.common.createRefreshTimer
 import com.infomaniak.core.fragmentnavigation.navigateWithLegacyCurrentClassName
 import com.infomaniak.core.fragmentnavigation.safelyNavigate
-import com.infomaniak.core.legacy.utils.setPagination
 import com.infomaniak.core.sentry.SentryLog
 import com.infomaniak.core.ui.view.extension.hideProgressCatching
 import com.infomaniak.core.ui.view.extension.initProgress
@@ -90,6 +89,7 @@ import com.infomaniak.drive.ui.fileList.fileDetails.SelectCategoriesFragment
 import com.infomaniak.drive.ui.fileList.multiSelect.MultiSelectActionsBottomSheetDialog
 import com.infomaniak.drive.ui.fileList.multiSelect.MultiSelectFragment
 import com.infomaniak.drive.ui.menu.OfflineFileFragment
+import com.infomaniak.drive.extensions.setPagination
 import com.infomaniak.drive.utils.AccountUtils
 import com.infomaniak.drive.utils.FilePresenter.displayFile
 import com.infomaniak.drive.utils.FilePresenter.openBookmark
