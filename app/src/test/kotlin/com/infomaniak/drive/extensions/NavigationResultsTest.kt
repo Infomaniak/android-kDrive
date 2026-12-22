@@ -36,9 +36,6 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import com.infomaniak.core.legacy.utils.getBackNavigationResult as legacyGetBackNavigationResult
-import com.infomaniak.core.legacy.utils.setBackNavigationResult as legacySetBackNavigationResult
-import com.infomaniak.core.legacy.utils.whenResultIsOk as legacyWhenResultIsOk
 
 class NavigationResultsTest {
 
@@ -49,22 +46,20 @@ class NavigationResultsTest {
     fun resetNavigationLookup() = unmockkStatic(Fragment::findNavController)
 
     @Test
-    fun `activity results match Legacy including successful null data`() {
+    fun `only successful results with their data are delivered`() {
         val intent = mockk<Intent>()
         val input = listOf(
             ActivityResult(Activity.RESULT_CANCELED, intent),
             ActivityResult(Activity.RESULT_OK, intent),
             ActivityResult(Activity.RESULT_OK, null),
         )
-        val legacy = buildList { input.forEach { it.legacyWhenResultIsOk(::add) } }
-        val local = buildList { input.forEach { it.whenResultIsOk(::add) } }
-        assertEquals(listOf(intent, null), legacy)
-        assertEquals(legacy, local)
+        val delivered = buildList { input.forEach { it.whenResultIsOk(::add) } }
+        assertEquals(listOf(intent, null), delivered)
     }
 
     @Test
     fun `return writes before pop and delivers once at ON_START`() {
-        assertParity("pop:true:42", "result:view:42:STARTED:true", "pending:false") {
+        assertTrace("pop:true:42", "result:view:42:STARTED:true", "pending:false") {
             observe()
             returnFromChild(42)
             receiver.lifecycle.currentState = State.STARTED
@@ -75,7 +70,7 @@ class NavigationResultsTest {
 
     @Test
     fun `dialog result waits for receiver ON_RESUME`() {
-        assertParity("pop:true:42", "pending:true", "result:view:42:RESUMED:true", "pending:false") {
+        assertTrace("pop:true:42", "pending:true", "result:view:42:RESUMED:true", "pending:false") {
             receiver.lifecycle.currentState = State.STARTED
             observe()
             returnFromChild(42)
@@ -87,7 +82,7 @@ class NavigationResultsTest {
 
     @Test
     fun `registration on a resumed entry delivers immediately even before view starts`() {
-        assertParity("result:view:7:RESUMED:true", "pending:false") {
+        assertTrace("result:view:7:RESUMED:true", "pending:false") {
             receiver.lifecycle.currentState = State.RESUMED
             receiver.state[KEY] = 7
             observe()
@@ -97,7 +92,7 @@ class NavigationResultsTest {
 
     @Test
     fun `view destruction removes observation and recreated view receives pending result`() {
-        assertParity("observers:0", "pending:true", "result:new:7:STARTED:true", "pending:false") {
+        assertTrace("observers:0", "pending:true", "result:new:7:STARTED:true", "pending:false") {
             observe("old")
             view.lifecycle.currentState = State.DESTROYED
             trace += "observers:${receiver.lifecycle.observerCount}"
@@ -112,7 +107,7 @@ class NavigationResultsTest {
 
     @Test
     fun `registration under a restored dialog observes that dialog not the entry beneath it`() {
-        assertParity("observers:0:1", "pop:true:42", "pending:true") {
+        assertTrace("observers:0:1", "pop:true:42", "pending:true") {
             receiver.lifecycle.currentState = State.STARTED
             dialog.lifecycle.currentState = State.RESUMED
             current = dialog
@@ -127,7 +122,7 @@ class NavigationResultsTest {
 
     @Test
     fun `null result is removed without invoking callback`() {
-        assertParity("pop:true:null", "pending:false") {
+        assertTrace("pop:true:null", "pending:false") {
             observe()
             returnFromChild(null)
             receiver.lifecycle.currentState = State.STARTED
@@ -137,20 +132,54 @@ class NavigationResultsTest {
 
     @Test
     fun `pop is still requested without a previous entry`() {
-        assertParity("pop:false:null") {
+        assertTrace("pop:false:null") {
             previous = null
             returnFromChild(42)
         }
     }
 
-    private fun assertParity(vararg expected: String, scenario: Scenario.() -> Unit) {
-        val legacy = Scenario(legacy = true).apply(scenario).trace
-        val local = Scenario(legacy = false).apply(scenario).trace
-        assertEquals(expected.toList(), legacy)
-        assertEquals(legacy, local)
+    @Test
+    fun `one registration per view delivers the sort result exactly once`() {
+        assertTrace(
+            "observers:1",
+            "pop:true:42",
+            "result:view:42:RESUMED:true",
+            "pending:false",
+            "observers:1",
+            "observers:0",
+            "observers:1",
+            "result:new:7:RESUMED:true",
+            "pending:false",
+        ) {
+            // FileListFragment#sortFiles() registers the observer on every view creation.
+            receiver.lifecycle.currentState = State.RESUMED
+            observe()
+            trace += "observers:${receiver.lifecycle.observerCount}"
+            returnFromChild(42)
+            receiver.lifecycle.currentState = State.STARTED
+            receiver.lifecycle.currentState = State.RESUMED
+            recordPending()
+            // Resume cycles must not deliver again.
+            receiver.lifecycle.currentState = State.STARTED
+            receiver.lifecycle.currentState = State.RESUMED
+            trace += "observers:${receiver.lifecycle.observerCount}"
+            view.lifecycle.currentState = State.DESTROYED
+            trace += "observers:${receiver.lifecycle.observerCount}"
+            view = TestLifecycle()
+            observe("new")
+            trace += "observers:${receiver.lifecycle.observerCount}"
+            receiver.state[KEY] = 7
+            receiver.lifecycle.currentState = State.STARTED
+            receiver.lifecycle.currentState = State.RESUMED
+            recordPending()
+        }
     }
 
-    private class Scenario(private val legacy: Boolean) {
+    private fun assertTrace(vararg expected: String, scenario: Scenario.() -> Unit) {
+        assertEquals(expected.toList(), Scenario().apply(scenario).trace)
+    }
+
+    private class Scenario {
         val trace = mutableListOf<String>()
         val receiver = Entry()
         val dialog = Entry()
@@ -174,15 +203,14 @@ class NavigationResultsTest {
 
         fun observe(name: String = "view") {
             val observed = current
-            val callback: (Int) -> Unit = {
-                trace += "result:$name:$it:${observed.lifecycle.currentState}:${observed.state.contains(KEY)}"
+            fragment.getBackNavigationResult(KEY) { value: Int ->
+                trace += "result:$name:$value:${observed.lifecycle.currentState}:${observed.state.contains(KEY)}"
             }
-            if (legacy) fragment.legacyGetBackNavigationResult(KEY, callback) else fragment.getBackNavigationResult(KEY, callback)
         }
 
         fun returnFromChild(value: Int?) {
             current = dialog
-            if (legacy) fragment.legacySetBackNavigationResult(KEY, value) else fragment.setBackNavigationResult(KEY, value)
+            fragment.setBackNavigationResult(KEY, value)
         }
 
         fun recordPending() {
