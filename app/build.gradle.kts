@@ -223,7 +223,14 @@ dependencies {
     implementation(core.androidx.datastore.preferences)
 
     implementation(core.androidx.concurrent.futures.ktx)
+    implementation(core.appcompat)
+    implementation(core.constraintlayout)
+    implementation(core.coordinatorlayout)
     implementation(libs.androidx.lifecycle.process)
+    implementation(core.material)
+    implementation(core.navigation.ui.ktx)
+    implementation(core.swiperefreshlayout)
+    implementation(libs.androidx.transition)
     implementation(libs.androidx.viewpager2)
     implementation(libs.androidx.webkit)
 
@@ -260,6 +267,7 @@ dependencies {
     testImplementation(libs.mock.web.server)
     testImplementation(core.kotlinx.coroutines.test)
     testImplementation(core.mockk.android)
+    androidTestImplementation(core.kotlinx.coroutines.test)
     androidTestImplementation(libs.androidx.ui.automator)
 
     androidTestImplementation(libs.androidx.espresso.contrib) {
