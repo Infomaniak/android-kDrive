@@ -18,6 +18,7 @@ kDrive for Android includes the following third-party libraries in the distribut
 | [AndroidX RecyclerView](https://developer.android.com/jetpack/androidx/releases/recyclerview) | [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
 | [AndroidX Room](https://developer.android.com/jetpack/androidx/releases/room) | [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
 | [AndroidX SwipeRefreshLayout](https://developer.android.com/jetpack/androidx/releases/swiperefreshlayout) | [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
+| [AndroidX Transition](https://developer.android.com/jetpack/androidx/releases/transition) | [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
 | [AndroidX ViewPager2](https://developer.android.com/jetpack/androidx/releases/viewpager2) | [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
 | [AndroidX WebKit](https://developer.android.com/jetpack/androidx/releases/webkit) | [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
 | [AndroidX Work Runtime](https://developer.android.com/jetpack/androidx/releases/work) | [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
