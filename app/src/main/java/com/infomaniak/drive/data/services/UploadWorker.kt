@@ -191,6 +191,7 @@ class UploadWorker(appContext: Context, params: WorkerParameters) : CoroutineWor
     }
 
     private suspend fun uploadPendingFiles(): Result = autoCancelScope {
+        unavailableDestinations.clear()
         val notSyncFiles = mutableListOf<UploadFile>()
         val uploadFiles: List<UploadFile> = retrievePendingFiles()
 
