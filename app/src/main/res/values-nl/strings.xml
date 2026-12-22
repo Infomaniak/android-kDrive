@@ -270,6 +270,7 @@
     <string name="errorExternalImportInProgress">Kan geen actie uitvoeren op de map omdat een externe import bezig is</string>
     <string name="errorFileAlreadyExists">Bestand of map bestaat al</string>
     <string name="errorFileLocked">Dit bestand is momenteel geopend door een andere gebruiker en kan niet worden gewijzigd</string>
+    <string name="errorFileNotFound">Er is een fout opgetreden bij het openen van het bestand</string>
     <string name="errorFilesLimitExceeded">Limiet van bestanden in map bereikt</string>
     <string name="errorGetBookmarkURL">Link niet herstelbaar</string>
     <string name="errorLeaveShare">Fout bij het stoppen van delen</string>
@@ -279,6 +280,7 @@
     <string name="errorMove">Verplaatsfout</string>
     <string name="errorNetwork">Netwerkfout</string>
     <string name="errorNetworkDescription">Resultaten kunnen onvolledig zijn</string>
+    <string name="errorNoSupportingAppFound">Dit bestand wordt niet ondersteund door een geïnstalleerde applicatie</string>
     <string name="errorPreviewDeleted">Dit bestand is permanent verwijderd</string>
     <string name="errorPreviewTrash">Een voorbeeld van een bestand in de prullenbak is niet mogelijk</string>
     <string name="errorQuotaExceeded">Niet genoeg ruimte op uw kDrive</string>
@@ -581,7 +583,9 @@
     <string name="onBoardingTitle1">Toegang tot je bestanden op al je apparaten</string>
     <string name="onBoardingTitle2">Werk samen op één plek en word efficiënter</string>
     <string name="onBoardingTitle3">Bewaar je herinneringen veilig</string>
+    <string name="openWith">Openen met</string>
     <string name="pdfIsLocked">Je PDF is vergrendeld</string>
+    <string name="permissionTitle">Toestemming vereist</string>
     <string name="picturesNoFile">Geen foto op dit moment</string>
     <plurals name="preparingToUpload">
         <item quantity="one">Voorbereiden op uploaden van %d bestand</item>
@@ -749,6 +753,7 @@
         <item quantity="other">%d items hersteld naar hun oorspronkelijke locatie</item>
     </plurals>
     <string name="updateInstallButton">Installeren</string>
+    <string name="updateReadyTitle">Update klaar</string>
     <string name="uploadCancelDescription">Upload geannuleerd door de gebruiker</string>
     <string name="uploadCancelTitle">Upload geannuleerd</string>
     <string name="uploadErrorTitle">Uploadfout</string>
