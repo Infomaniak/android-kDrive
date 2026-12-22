@@ -1009,7 +1009,8 @@ class CloudStorageProvider : DocumentsProvider() {
     /**
      * Notifies every canonical form a SAF client could have queried or observed for
      * [parentDocumentId]'s children: the tree rooted on the folder itself, the plain children Uri
-     * (AOSP canonical), and the trees rooted on each ancestor of the folder.
+     * (AOSP canonical), the trees rooted on each ancestor of the folder, and the trees rooted on
+     * each real ancestor of the folder (see [collectAncestorNotificationUris]).
      */
     private fun notifyChildDocumentsChanged(parentDocumentId: String) {
         val resolver = context?.contentResolver ?: return
@@ -1034,8 +1035,43 @@ class CloudStorageProvider : DocumentsProvider() {
                     parentDocumentId,
                 )
             )
+            collectAncestorNotificationUris(authority, parentDocumentId)?.let { addAll(it) }
         }
         notificationUris.forEach { resolver.notifyChange(it, null) }
+    }
+
+    /**
+     * A documentId only encodes the user and the drive, not the folder's ancestry, so the trees a
+     * client could have rooted on an intermediate ancestor folder (e.g. a mounted vault) cannot be
+     * derived from [parentDocumentId]'s string alone. Walks the folder's real ancestor chain in
+     * Realm and emits one children Uri per tree rooted on an ancestor. Returns null when the
+     * documentId does not reference a file (root, shared roots) or cannot be resolved.
+     */
+    private fun collectAncestorNotificationUris(authority: String, parentDocumentId: String): List<Uri>? {
+        val fileId = parentDocumentId.substringAfterLast(SEPARATOR).toIntOrNull() ?: return null
+        val userId = getUserId(parentDocumentId).toIntOrNull() ?: return null
+        val drive = getDriveFromDocId(parentDocumentId)
+        if (drive.id == -1) return null
+        val userDrive = UserDrive(userId, drive.id, comeFromSharedWithMe(parentDocumentId))
+        val ancestorPrefix = parentDocumentId.substringBeforeLast(SEPARATOR)
+
+        return FileController.getRealmInstance(userDrive).use { realm ->
+            buildList {
+                var currentId: Int? = fileId
+                var depth = 0
+                while (currentId != null && currentId != Utils.ROOT_ID && depth < MAX_ANCESTOR_NOTIFICATION_DEPTH) {
+                    val ancestor = FileController.getParentFileProxy(currentId, userDrive, realm) ?: break
+                    currentId = ancestor.id
+                    depth++
+                    add(
+                        DocumentsContract.buildChildDocumentsUriUsingTree(
+                            DocumentsContract.buildTreeDocumentUri(authority, ancestorPrefix + SEPARATOR + currentId),
+                            parentDocumentId,
+                        )
+                    )
+                }
+            }
+        }
     }
 
     /**
@@ -1113,6 +1149,7 @@ class CloudStorageProvider : DocumentsProvider() {
         // slot without restarting a listing or cancelling another folder's in-flight job.
         private const val MAX_CHILD_DOCUMENT_SLOTS = 8
         private const val SYNC_LISTING_TIMEOUT_SECONDS = 30L
+        private const val MAX_ANCESTOR_NOTIFICATION_DEPTH = 20
         private val childDocumentSlots = LinkedHashMap<Uri, DocumentCursor>()
         private val childDocumentSlotsLock = Any()
         private val syncListingExecutor = Executors.newCachedThreadPool { runnable ->
