@@ -17,10 +17,12 @@
  */
 package com.infomaniak.drive.data.documentprovider
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.AssetFileDescriptor
 import android.database.Cursor
 import android.database.MatrixCursor
@@ -83,9 +85,10 @@ import java.io.IOException
 import java.net.URLEncoder
 import java.util.Date
 import java.util.UUID
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
-import kotlin.coroutines.CoroutineContext
-import kotlin.coroutines.EmptyCoroutineContext
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 class CloudStorageProvider : DocumentsProvider() {
 
@@ -107,7 +110,7 @@ class CloudStorageProvider : DocumentsProvider() {
      * Where the file explorer **does not reliably refresh its view** when file content changes are notified **asynchronously**.
      * As a result, file listings must be **loaded synchronously** on Chrome OS to ensure the UI reflects the latest state.
      *
-     * This flag is used to adapt execution behavior in [runOnPlatformAdaptively] and [runSuspendOnPlatformAdaptively].
+     * This flag is used to adapt execution behavior in [launchListing] and [shouldListSynchronously].
      */
     private var isChromeOs = false
 
@@ -191,6 +194,11 @@ class CloudStorageProvider : DocumentsProvider() {
         projection: Array<out String>?,
         sortOrder: String?
     ): Cursor = withLaxStrictMode {
+        val synchronous = shouldListSynchronously()
+
+        // Slots always hold the full default projection so that any requested projection can be
+        // served again afterwards (e.g. a client requerying a folder with more columns).
+        val slotCursor = DocumentCursor(DEFAULT_DOCUMENT_PROJECTION, isAutoCloseableJob = false)
         val cursor = DocumentCursor(projection ?: DEFAULT_DOCUMENT_PROJECTION, isAutoCloseableJob = false)
 
         if (isProviderDisabled()) {
@@ -198,23 +206,39 @@ class CloudStorageProvider : DocumentsProvider() {
             return cursor
         }
 
-        val uri = DocumentCursor.createUri(context, parentDocumentId)
-        val isNewJob = uri != oldQueryChildUri || needRefresh
+        val notificationUri = buildChildDocumentNotificationUri(parentDocumentId)
 
-        SentryLog.d(TAG, "queryChildDocuments(), parentDocumentId=$parentDocumentId, sort=$sortOrder, isNew=$isNewJob")
+        SentryLog.d(TAG, "queryChildDocuments(), parentDocumentId=$parentDocumentId, sort=$sortOrder, synchronous=$synchronous")
 
-        if (isNewJob || oldQueryChildCursor == null) {
-            oldQueryChildCursor?.cancelJob()
-            oldQueryChildUri = uri
-            oldQueryChildCursor = cursor
-            currentParentDocumentId = parentDocumentId
+        if (needRefresh) {
+            clearChildDocumentSlots()
             needRefresh = false
-        } else {
-            SentryLog.i(TAG, "Restore old cursor")
-            cursor.restore(oldQueryChildCursor!!)
-            cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to false)
-            cursor.setNotificationUri(context?.contentResolver, uri)
-            return cursor
+        }
+
+        val slot = notificationUri?.let { getChildDocumentSlot(it) }
+        when {
+            slot == null || slot.isClosed -> {
+                if (notificationUri != null) {
+                    removeChildDocumentSlot(notificationUri)
+                    setChildDocumentSlot(notificationUri, slotCursor)
+                }
+                currentParentDocumentId = parentDocumentId
+            }
+            slot.job.isActive -> {
+                // A listing is still filling this folder's slot: its progress is unknown, so never
+                // answer "complete" with an empty cursor, serve the progressive empty cursor.
+                SentryLog.i(TAG, "Query on a still loading slot")
+                cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to true)
+                notificationUri?.let { cursor.setNotificationUri(context?.contentResolver, it) }
+                return cursor
+            }
+            else -> {
+                SentryLog.i(TAG, "Restore old cursor")
+                cursor.restore(slot)
+                cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to false)
+                notificationUri?.let { cursor.setNotificationUri(context?.contentResolver, it) }
+                return cursor
+            }
         }
 
         val fileFolderId = getFileIdFromDocumentId(parentDocumentId)
@@ -232,60 +256,71 @@ class CloudStorageProvider : DocumentsProvider() {
                 && fileFolderId == Utils.ROOT_ID
                 && parentDocumentId.contains("$MY_SHARES_FOLDER_ID")
 
-        when {
-            isRootFolder -> {
-                cursor.addRootDrives(userId, isRootFolder = true)
+        val isRegularFolder = !isRootFolder && !isSharedWithMeFolder && !isMySharesDrive && !isMySharesRoot
 
-                // Show MyShares folder
-                var documentId = parentDocumentId + SEPARATOR + MY_SHARES_FOLDER_ID
-                var name = context?.getString(R.string.mySharesTitle) ?: "My Shares"
-                cursor.addFile(null, documentId, name)
+        try {
+            when {
+                isRootFolder -> {
+                    slotCursor.addRootDrives(userId, isRootFolder = true)
 
-                // Show SharedWithMe folder
-                documentId = parentDocumentId + SEPARATOR + SHARED_WITHME_FOLDER_ID
-                name = context?.getString(R.string.sharedWithMeTitle) ?: "Shared with me"
-                cursor.addFile(null, documentId, name)
-            }
-            isSharedWithMeFolder -> {
-                runOnPlatformAdaptively(cursor.job) {
+                    // Show MyShares folder
+                    var documentId = parentDocumentId + SEPARATOR + MY_SHARES_FOLDER_ID
+                    var name = context?.getString(R.string.mySharesTitle) ?: "My Shares"
+                    slotCursor.addFile(null, documentId, name)
+
+                    // Show SharedWithMe folder
+                    documentId = parentDocumentId + SEPARATOR + SHARED_WITHME_FOLDER_ID
+                    name = context?.getString(R.string.sharedWithMeTitle) ?: "Shared with me"
+                    slotCursor.addFile(null, documentId, name)
+                    slotCursor.job.complete()
+                }
+                isSharedWithMeFolder -> slotCursor.launchListing(synchronous) {
                     FileController.getRealmInstance(userDrive).use { realm ->
                         FolderFilesProvider.getCloudStorageFiles(
                             realm = realm,
                             folderId = Utils.ROOT_ID,
                             userDrive = UserDrive(AccountUtils.currentUserId, AccountUtils.currentDriveId, sharedWithMe = true),
                             sortType = sortType,
-                            transaction = cursor.addFiles(parentDocumentId, uri, isSharedWithMeFolder = true)
+                            transaction = slotCursor.addFiles(parentDocumentId, isSharedWithMeFolder = true)
                         )
                     }
                 }
-            }
-            isMySharesDrive -> cursor.addRootDrives(userId, MY_SHARES_FOLDER_ID)
-            isMySharesRoot -> {
-                runSuspendOnPlatformAdaptively(cursor.job) {
+                isMySharesDrive -> {
+                    slotCursor.addRootDrives(userId, MY_SHARES_FOLDER_ID)
+                    slotCursor.job.complete()
+                }
+                isMySharesRoot -> slotCursor.launchListing(synchronous) {
                     FileController.getMySharedFiles(
                         userDrive = UserDrive(userId, driveId),
                         sortType = sortType,
-                        transaction = { files, _ -> cursor.addFiles(parentDocumentId, uri)(files) })
+                        transaction = { files, _ -> slotCursor.addFiles(parentDocumentId)(files) })
                 }
-            }
-            else -> {
-                runOnPlatformAdaptively(cursor.job) {
+                else -> slotCursor.launchListing(synchronous) {
                     FileController.getRealmInstance(userDrive).use { realm ->
                         FolderFilesProvider.getCloudStorageFiles(
                             realm = realm,
                             folderId = fileFolderId,
                             userDrive = userDrive,
                             sortType = sortType,
-                            transaction = cursor.addFiles(parentDocumentId, uri)
+                            transaction = slotCursor.addFiles(parentDocumentId)
                         )
                     }
                 }
             }
+
+            // A synchronous client reads the returned cursor once: a partial listing would look
+            // like an empty or truncated folder forever. Fail explicitly instead.
+            // Chrome OS keeps its historical tolerance for partially cached listings.
+            if (synchronous && !isChromeOs && isRegularFolder) requireListingIsComplete(fileFolderId, userDrive)
+        } catch (exception: IllegalStateException) {
+            // Do not leave a failed listing behind: the next query must rebuild it.
+            notificationUri?.let { removeChildDocumentSlot(it) }
+            throw exception
         }
 
-        cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to true)
-        cursor.setNotificationUri(context?.contentResolver, uri)
-        return cursor
+        slotCursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to !synchronous)
+        notificationUri?.let { slotCursor.setNotificationUri(context?.contentResolver, it) }
+        return slotCursor
     }
 
     override fun isChildDocument(parentDocumentId: String, documentId: String): Boolean {
@@ -326,7 +361,6 @@ class CloudStorageProvider : DocumentsProvider() {
 
     private fun DocumentCursor.addFiles(
         parentDocumentId: String,
-        uri: Uri,
         isSharedWithMeFolder: Boolean = false,
     ): (files: ArrayList<File>) -> Unit = { files ->
         job.ensureActive()
@@ -341,7 +375,7 @@ class CloudStorageProvider : DocumentsProvider() {
             if (documentId != null) this.addFile(file, documentId)
             job.ensureActive()
         }
-        context?.contentResolver?.notifyChange(uri, null)
+        notifyChildDocumentsChanged(parentDocumentId)
     }
 
     override fun openDocument(
@@ -399,6 +433,7 @@ class CloudStorageProvider : DocumentsProvider() {
         }
 
         val parentDocumentId = currentParentDocumentId!!
+        val synchronous = shouldListSynchronously()
 
         val uri = DocumentCursor.createUri(context, "$rootId/search/$query")
         val isNewSearch = uri != oldSearchUri
@@ -418,18 +453,19 @@ class CloudStorageProvider : DocumentsProvider() {
         val userId = getUserId(parentDocumentId)
         val userDrive = UserDrive(userId.toInt(), driveId, comeFromSharedWithMe(parentDocumentId))
 
-        runSuspendOnPlatformAdaptively(cursor.job) {
+        cursor.launchListing(synchronous) {
             FileController.cloudStorageSearch(userDrive, query, onResponse = { files ->
                 cursor.job.ensureActive()
                 files.forEach { file ->
                     cursor.addFile(file, createFileDocumentId(parentDocumentId, file.id))
                     cursor.job.ensureActive()
                 }
-                if (files.isNotEmpty()) context?.contentResolver?.notifyChange(uri, null)
+                // Notify even for an empty result set so that observing clients are always updated.
+                context?.contentResolver?.notifyChange(uri, null)
             })
         }
 
-        cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to true)
+        cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to !synchronous)
         cursor.setNotificationUri(context?.contentResolver, uri)
         return cursor
     }
@@ -895,22 +931,18 @@ class CloudStorageProvider : DocumentsProvider() {
         }
     }
 
+    /**
+     * Copies [cursor]'s rows into this cursor, projected on this cursor's own columns. Columns
+     * missing from the source cursor (clients may requery with a different projection) are served
+     * with a default value instead of crashing on an invalid column index.
+     */
     private fun DocumentCursor.restore(cursor: DocumentCursor) {
         var position = 0
         while (cursor.moveToPosition(position)) {
             newRow().apply {
-                val docId = cursor.getString(cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID))
-                val mimetype = cursor.getString(cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE))
-                val displayName = cursor.getString(cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME))
-                val lastModified = cursor.getLong(cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED))
-                val size = cursor.getLong(cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE))
-                val flags = cursor.getInt(cursor.getColumnIndex(DocumentsContract.Document.COLUMN_FLAGS))
-                add(DocumentsContract.Document.COLUMN_DOCUMENT_ID, docId)
-                add(DocumentsContract.Document.COLUMN_MIME_TYPE, mimetype)
-                add(DocumentsContract.Document.COLUMN_DISPLAY_NAME, displayName)
-                add(DocumentsContract.Document.COLUMN_LAST_MODIFIED, lastModified)
-                add(DocumentsContract.Document.COLUMN_SIZE, size)
-                add(DocumentsContract.Document.COLUMN_FLAGS, flags)
+                SafCursorProjector.projectRow(cursor, columnNames.toList()).forEach { value ->
+                    add(value)
+                }
             }
             position++
         }
@@ -949,28 +981,112 @@ class CloudStorageProvider : DocumentsProvider() {
     }
 
     /**
-     * Executes the given block either synchronously on the current thread (if on Chrome OS)
-     * or asynchronously in [cloudScope] otherwise.
+     * Third-party SAF clients (which do not hold android.permission.MANAGE_DOCUMENTS) read the
+     * returned cursor once and expect a complete listing right away: list synchronously for them.
+     * DocumentsUI holds the permission and keeps the asynchronous progressive behavior.
+     * Chrome OS also requires synchronous listings (its file explorer does not refresh reliably
+     * on asynchronous notifications).
      */
-    private fun runOnPlatformAdaptively(context: CoroutineContext = EmptyCoroutineContext, block: () -> Unit) {
-        if (isChromeOs) {
-            block()
-        } else {
-            cloudScope.launch(context) { block() }
-        }
+    private fun shouldListSynchronously(): Boolean {
+        if (isChromeOs) return true
+        val permission = context?.checkCallingPermission(Manifest.permission.MANAGE_DOCUMENTS)
+        return permission != PackageManager.PERMISSION_GRANTED
     }
 
     /**
-     * Executes the given suspend block adaptively:
-     * - On Chrome OS: runs it synchronously (blocking the current thread) using [runBlocking].
-     * - Otherwise: launches it asynchronously in [cloudScope].
+     * The tree children Uri a client querying [parentDocumentId]'s children would observe.
+     * The queried Uri never reaches a DocumentsProvider, so this derivable tree Uri is both the
+     * cursor's notification Uri and the primary notified Uri.
      */
-    private fun runSuspendOnPlatformAdaptively(context: CoroutineContext = EmptyCoroutineContext, block: suspend () -> Unit) {
-        if (isChromeOs) {
-            runBlocking { block() }
-        } else {
-            cloudScope.launch(context) { block() }
+    private fun buildChildDocumentNotificationUri(parentDocumentId: String): Uri? {
+        val authority = context?.getString(R.string.CLOUD_STORAGE_AUTHORITY) ?: return null
+        return DocumentsContract.buildChildDocumentsUriUsingTree(
+            DocumentsContract.buildTreeDocumentUri(authority, parentDocumentId),
+            parentDocumentId,
+        )
+    }
+
+    /**
+     * Notifies every canonical form a SAF client could have queried or observed for
+     * [parentDocumentId]'s children: the tree rooted on the folder itself, the plain children Uri
+     * (AOSP canonical), and the trees rooted on each ancestor of the folder.
+     */
+    private fun notifyChildDocumentsChanged(parentDocumentId: String) {
+        val resolver = context?.contentResolver ?: return
+        val authority = context?.getString(R.string.CLOUD_STORAGE_AUTHORITY) ?: return
+
+        val notificationUris = buildList {
+            add(DocumentsContract.buildChildDocumentsUri(authority, parentDocumentId))
+            var separatorIndex = parentDocumentId.indexOf(SEPARATOR)
+            while (separatorIndex != -1) {
+                val treeRoot = parentDocumentId.substring(0, separatorIndex)
+                add(
+                    DocumentsContract.buildChildDocumentsUriUsingTree(
+                        DocumentsContract.buildTreeDocumentUri(authority, treeRoot),
+                        parentDocumentId,
+                    )
+                )
+                separatorIndex = parentDocumentId.indexOf(SEPARATOR, separatorIndex + 1)
+            }
+            add(
+                DocumentsContract.buildChildDocumentsUriUsingTree(
+                    DocumentsContract.buildTreeDocumentUri(authority, parentDocumentId),
+                    parentDocumentId,
+                )
+            )
         }
+        notificationUris.forEach { resolver.notifyChange(it, null) }
+    }
+
+    /**
+     * Executes a folder listing either synchronously (blocking until complete, with a timeout) or
+     * asynchronously in [cloudScope], depending on [synchronous]. Completes the cursor's job when
+     * the listing ends so that later queries know the slot can be restored.
+     */
+    private fun DocumentCursor.launchListing(synchronous: Boolean, block: suspend () -> Unit) {
+        if (synchronous) {
+            runSynchronousListing(this) { runBlocking { block() } }
+        } else {
+            cloudScope.launch(job) { block() }.invokeOnCompletion { job.complete() }
+        }
+    }
+
+    private fun runSynchronousListing(cursor: DocumentCursor, block: () -> Unit) {
+        val future = syncListingExecutor.submit(block)
+        try {
+            future.get(SYNC_LISTING_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        } catch (exception: TimeoutException) {
+            future.cancel(true)
+            cursor.job.cancel()
+            throwCloudListingFailed("listing timed out after $SYNC_LISTING_TIMEOUT_SECONDS seconds")
+        } catch (exception: ExecutionException) {
+            throwCloudListingFailed("listing failed", exception.cause)
+        } catch (exception: InterruptedException) {
+            Thread.currentThread().interrupt()
+            future.cancel(true)
+            cursor.job.cancel()
+            throwCloudListingFailed("listing interrupted")
+        } finally {
+            cursor.job.complete()
+        }
+    }
+
+    private fun throwCloudListingFailed(reason: String, cause: Throwable? = null): Nothing {
+        SentryLog.e(TAG, "Synchronous SAF listing failed: $reason", cause)
+        // Deliberately omits the underlying cause: some SAF clients (e.g. Cryptomator) map a
+        // "FileNotFoundException" message to NoSuchCloudFileException and stop browsing.
+        throw IllegalStateException("kDrive cloud storage listing failed: $reason")
+    }
+
+    /**
+     * A synchronous client receives the cursor once: the listing must be complete, never partial
+     * (which would look like an empty or truncated folder forever). Fails explicitly otherwise.
+     */
+    private fun requireListingIsComplete(fileFolderId: Int, userDrive: UserDrive) {
+        val isComplete = FileController.getRealmInstance(userDrive).use { realm ->
+            FileController.getFileProxyById(fileFolderId, customRealm = realm)?.isComplete == true
+        }
+        if (!isComplete) throwCloudListingFailed("listing of folder $fileFolderId is incomplete")
     }
 
     internal data class DriveDocument(val name: String, val id: Int)
@@ -992,8 +1108,39 @@ class CloudStorageProvider : DocumentsProvider() {
 
         private var currentParentDocumentId: String? = null
 
-        private var oldQueryChildUri: Uri? = null
-        private var oldQueryChildCursor: DocumentCursor? = null
+        // Completed or in-flight folder listings, keyed by the derivable tree children Uri. A
+        // client requerying a folder (possibly with a different projection) is served from its
+        // slot without restarting a listing or cancelling another folder's in-flight job.
+        private const val MAX_CHILD_DOCUMENT_SLOTS = 8
+        private const val SYNC_LISTING_TIMEOUT_SECONDS = 30L
+        private val childDocumentSlots = LinkedHashMap<Uri, DocumentCursor>()
+        private val childDocumentSlotsLock = Any()
+        private val syncListingExecutor = Executors.newCachedThreadPool { runnable ->
+            Thread(runnable, "CloudStorageProvider-sync-listing")
+        }
+
+        private fun getChildDocumentSlot(uri: Uri): DocumentCursor? = synchronized(childDocumentSlotsLock) {
+            childDocumentSlots[uri]
+        }
+
+        private fun setChildDocumentSlot(uri: Uri, cursor: DocumentCursor) = synchronized(childDocumentSlotsLock) {
+            childDocumentSlots[uri] = cursor
+            if (childDocumentSlots.size > MAX_CHILD_DOCUMENT_SLOTS) {
+                // Evict the oldest completed listing first; fall back to the oldest slot otherwise.
+                val slotToEvict = childDocumentSlots.entries.firstOrNull { !it.value.job.isActive }
+                    ?: childDocumentSlots.entries.first()
+                childDocumentSlots.remove(slotToEvict.key)?.cancelJob()
+            }
+        }
+
+        private fun removeChildDocumentSlot(uri: Uri) = synchronized(childDocumentSlotsLock) {
+            childDocumentSlots.remove(uri)
+        }
+
+        private fun clearChildDocumentSlots() = synchronized(childDocumentSlotsLock) {
+            childDocumentSlots.values.forEach { it.cancelJob() }
+            childDocumentSlots.clear()
+        }
 
         private var oldSearchUri: Uri? = null
         private var oldSearchCursor: DocumentCursor? = null
