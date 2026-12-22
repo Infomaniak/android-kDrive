@@ -31,7 +31,6 @@ import androidx.navigation.navGraphViewModels
 import com.google.android.material.card.MaterialCardView
 import com.infomaniak.core.fragmentnavigation.safeBinding
 import com.infomaniak.core.fragmentnavigation.safelyNavigate
-import com.infomaniak.core.legacy.utils.getBackNavigationResult
 import com.infomaniak.core.ui.view.extension.setMargins
 import com.infomaniak.core.ui.view.utils.toPx
 import com.infomaniak.drive.MatomoDrive.MatomoName
@@ -41,6 +40,7 @@ import com.infomaniak.drive.data.cache.DriveInfosController
 import com.infomaniak.drive.data.models.SearchCategoriesOwnershipFilter
 import com.infomaniak.drive.databinding.FragmentSearchFiltersBinding
 import com.infomaniak.drive.extensions.enableEdgeToEdge
+import com.infomaniak.drive.extensions.getBackNavigationResult
 import com.infomaniak.drive.ui.bottomSheetDialogs.SearchFilterDateBottomSheetDialogArgs
 import com.infomaniak.drive.ui.bottomSheetDialogs.SearchFilterTypeBottomSheetDialogArgs
 import com.infomaniak.drive.ui.fileList.fileDetails.CategoriesUsageMode

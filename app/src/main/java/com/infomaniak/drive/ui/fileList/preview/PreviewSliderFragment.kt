@@ -32,8 +32,6 @@ import androidx.navigation.fragment.navArgs
 import androidx.navigation.navGraphViewModels
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.infomaniak.core.fragmentnavigation.safelyNavigate
-import com.infomaniak.core.legacy.utils.getBackNavigationResult
-import com.infomaniak.core.legacy.utils.whenResultIsOk
 import com.infomaniak.core.ui.showToast
 import com.infomaniak.core.ui.view.utils.SnackbarUtils.showSnackbar
 import com.infomaniak.drive.MatomoDrive.MatomoName
@@ -50,6 +48,8 @@ import com.infomaniak.drive.data.models.file.SpecialFolder.MyShares
 import com.infomaniak.drive.data.models.file.SpecialFolder.RecentChanges
 import com.infomaniak.drive.data.models.file.SpecialFolder.Search
 import com.infomaniak.drive.databinding.FragmentPreviewSliderBinding
+import com.infomaniak.drive.extensions.getBackNavigationResult
+import com.infomaniak.drive.extensions.whenResultIsOk
 import com.infomaniak.drive.ui.BasePreviewSliderFragment
 import com.infomaniak.drive.ui.MainViewModel.FileResult
 import com.infomaniak.drive.ui.fileList.BaseDownloadProgressDialog.DownloadAction

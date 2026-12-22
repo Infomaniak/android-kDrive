@@ -43,7 +43,6 @@ import com.infomaniak.core.fragmentnavigation.safeBinding
 import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.core.ksuite.myksuite.ui.data.MyKSuiteData
 import com.infomaniak.core.ksuite.ui.utils.MatomoKSuite
-import com.infomaniak.core.legacy.utils.getBackNavigationResult
 import com.infomaniak.core.network.AUTOLOG_URL
 import com.infomaniak.core.network.ApiEnvironment
 import com.infomaniak.core.network.TERMINATE_ACCOUNT_URL
@@ -57,6 +56,7 @@ import com.infomaniak.drive.data.models.AppSettings
 import com.infomaniak.drive.data.models.UiSettings
 import com.infomaniak.drive.databinding.FragmentSettingsBinding
 import com.infomaniak.drive.extensions.enableEdgeToEdge
+import com.infomaniak.drive.extensions.getBackNavigationResult
 import com.infomaniak.drive.ui.menu.settings.SettingsFragmentDirections.Companion.actionSettingsFragmentToSyncOfflineSelectBottomSheetDialog
 import com.infomaniak.drive.utils.AccountUtils
 import com.infomaniak.drive.utils.MyKSuiteDataUtils

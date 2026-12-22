@@ -23,9 +23,9 @@ import android.view.View
 import androidx.fragment.app.viewModels
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
-import com.infomaniak.core.legacy.utils.setBackNavigationResult
 import com.infomaniak.core.ui.view.utils.SnackbarUtils.showSnackbar
 import com.infomaniak.drive.R
+import com.infomaniak.drive.extensions.setBackNavigationResult
 import io.sentry.Sentry
 import io.sentry.SentryLevel
 

@@ -40,8 +40,6 @@ import com.infomaniak.core.coil.generateInitialsAvatarDrawable
 import com.infomaniak.core.coil.getBackgroundColorBasedOnId
 import com.infomaniak.core.fragmentnavigation.safeBinding
 import com.infomaniak.core.fragmentnavigation.safelyNavigate
-import com.infomaniak.core.legacy.utils.getBackNavigationResult
-import com.infomaniak.core.legacy.utils.setBackNavigationResult
 import com.infomaniak.core.network.utils.ApiErrorCode.Companion.translateError
 import com.infomaniak.core.network.utils.Utils.getDefaultAcceptedLanguage
 import com.infomaniak.core.ui.view.extension.hideProgressCatching
@@ -60,6 +58,8 @@ import com.infomaniak.drive.data.models.Shareable
 import com.infomaniak.drive.data.models.Shareable.ShareablePermission
 import com.infomaniak.drive.data.models.Team
 import com.infomaniak.drive.databinding.FragmentBottomSheetFileShareBinding
+import com.infomaniak.drive.extensions.getBackNavigationResult
+import com.infomaniak.drive.extensions.setBackNavigationResult
 import com.infomaniak.drive.ui.selectPermission.SelectPermissionBottomSheetDialog
 import com.infomaniak.drive.ui.selectPermission.SelectPermissionBottomSheetDialog.Companion.PERMISSION_BUNDLE_KEY
 import com.infomaniak.drive.utils.AccountUtils
