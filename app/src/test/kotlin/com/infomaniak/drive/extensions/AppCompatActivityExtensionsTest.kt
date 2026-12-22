@@ -40,6 +40,6 @@ class AppCompatActivityExtensionsTest {
 
     private fun systemLocales(vararg locales: Locale): LocaleListCompat = mockk {
         every { size() } returns locales.size
-        every { get(any()) } answers { locales[firstArg<Int>()] }
+        every { this@mockk[any()] } answers { locales[firstArg<Int>()] }
     }
 }
