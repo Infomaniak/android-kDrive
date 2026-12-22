@@ -181,7 +181,7 @@ class CloudStorageProvider : DocumentsProvider() {
                     val fileId = getFileIdFromDocumentId(documentId)
                     val userDrive = UserDrive(userId.toInt(), driveDocument.id, fromSharedWithMe)
                     FileController.getRealmInstance(userDrive).use { realm ->
-                        FileController.getFileProxyById(fileId, customRealm = realm)?.let { file ->
+                        FileController.getFileProxyByUid(realm, fileId, userDrive.driveId)?.let { file ->
                             addFile(file, documentId)
                         }
                     }
@@ -278,10 +278,10 @@ class CloudStorageProvider : DocumentsProvider() {
         val userId = getUserId(parentDocumentId).toInt()
         val driveId = getDriveFromDocId(parentDocumentId).id
         val sortType = getSortType(sortOrder)
-        val userDrive = UserDrive(userId, driveId, sharedWithMe = parentDocumentId.contains("$SHARED_WITHME_FOLDER_ID"))
+        val userDrive = UserDrive(userId, driveId, sharedWithMe = comeFromSharedWithMe(parentDocumentId))
         val isMySharesRoot = isSharedUri(parentDocumentId)
                 && fileFolderId == Utils.ROOT_ID
-                && parentDocumentId.contains("$MY_SHARES_FOLDER_ID")
+                && parentDocumentId.split(SEPARATOR).getOrNull(1) == MY_SHARES_FOLDER_ID.toString()
         val isRegularFolder = !isRootFolder && !isSharedWithMeFolder && !isMySharesDrive && !isMySharesRoot
 
         return FolderListingContext(
@@ -457,7 +457,9 @@ class CloudStorageProvider : DocumentsProvider() {
                         FolderFilesProvider.getCloudStorageFiles(
                             realm = realm,
                             folderId = Utils.ROOT_ID,
-                            userDrive = UserDrive(AccountUtils.currentUserId, AccountUtils.currentDriveId, sharedWithMe = true),
+                            // The realm above belongs to the user of the document id: the listing
+                            // must use that same account, not the currently selected one.
+                            userDrive = UserDrive(userId, driveId, sharedWithMe = true),
                             sortType = sortType,
                             transaction = slotCursor.addFiles(parentDocumentId, isSharedWithMeFolder = true)
                         )
@@ -499,35 +501,40 @@ class CloudStorageProvider : DocumentsProvider() {
         // inside their subtree; otherwise SAF relationship checks can be bypassed.
         val parentDocumentType = computeDocumentType(parentDocumentId)
         if (parentDocumentType !is CloudDocumentType.FileOrFolder) {
-            return isDocumentIdDescendantOf(parentDocumentId, documentId)
+            return DocumentIds.isChildOfVirtualContainer(parentDocumentId, documentId)
         }
 
         // Folder from a Drive
         return when (val documentType = computeDocumentType(documentId)) {
             is CloudDocumentType.FileOrFolder -> isChildDocument(parentDocumentType, documentType)
-            else -> super.isChildDocument(parentDocumentId, documentId)
+            else -> false
         }
     }
 
     private fun isChildDocument(
         parentDocumentType: CloudDocumentType.FileOrFolder,
         documentType: CloudDocumentType.FileOrFolder,
-    ): Boolean = when {
-        parentDocumentType.userDrive == documentType.userDrive -> {
-            val userDrive = documentType.userDrive
-            FileController.getRealmInstance(userDrive).use { realm ->
-                val parentFolderProxy = FileController.getFileProxyById(parentDocumentType.fileId, customRealm = realm)
-                    ?: return@use false
-                val folderProxy = FileController.getFileProxyById(documentType.fileId, customRealm = realm)
-                    ?: return@use false
+    ): Boolean {
+        val userDrive = parentDocumentType.userDrive
+        if (userDrive != documentType.userDrive) return false
 
-                fun isDirectChild() = folderProxy.parentId == parentDocumentType.fileId
-                fun isGrandChild() = folderProxy.getRemotePath(userDrive).startsWith(parentFolderProxy.getRemotePath(userDrive))
+        return FileController.getRealmInstance(userDrive).use { realm ->
+            val parentFolderProxy = FileController.getFileProxyByUid(realm, parentDocumentType.fileId, userDrive.driveId)
+                ?: return@use false
+            val folderProxy = FileController.getFileProxyByUid(realm, documentType.fileId, userDrive.driveId)
+                ?: return@use false
 
-                return@use isDirectChild() || isGrandChild()
-            }
+            // Parent and child must belong to the same drive: file ids alone are ambiguous in
+            // multi-drive realms (e.g. the shared-with-me cache).
+            val sameDrive = folderProxy.driveId == parentFolderProxy.driveId
+            fun isDirectChild() = sameDrive && folderProxy.parentId == parentDocumentType.fileId
+            fun isGrandChild() = sameDrive && DocumentIds.isStrictPathDescendant(
+                childPath = folderProxy.getRemotePath(userDrive),
+                parentPath = parentFolderProxy.getRemotePath(userDrive),
+            )
+
+            return@use isDirectChild() || isGrandChild()
         }
-        else -> false
     }
 
     private fun DocumentCursor.addFiles(
@@ -672,10 +679,11 @@ class CloudStorageProvider : DocumentsProvider() {
 
         val fileId = getFileIdFromDocumentId(documentId)
         val userId = getUserId(documentId)
+        val userDrive = createUserDrive(documentId)
 
-        return FileController.getRealmInstance(createUserDrive(documentId)).use { realm ->
+        return FileController.getRealmInstance(userDrive).use { realm ->
 
-            FileController.getFileProxyById(fileId, customRealm = realm)?.let { file ->
+            FileController.getFileProxyByUid(realm, fileId, userDrive.driveId)?.let { file ->
 
                 generateThumbnail(fileId, file, userId, signal)?.let { parcel ->
                     AssetFileDescriptor(parcel, 0, AssetFileDescriptor.UNKNOWN_LENGTH)
@@ -742,8 +750,10 @@ class CloudStorageProvider : DocumentsProvider() {
 
         val context = context ?: throw IllegalStateException("Delete document failed: missing Android Context")
 
-        FileController.getRealmInstance(createUserDrive(documentId)).use { realm ->
-            FileController.getFileProxyById(getFileIdFromDocumentId(documentId), customRealm = realm)?.let { file ->
+        val userDrive = createUserDrive(documentId)
+
+        FileController.getRealmInstance(userDrive).use { realm ->
+            FileController.getFileProxyByUid(realm, getFileIdFromDocumentId(documentId), userDrive.driveId)?.let { file ->
 
                 // Delete
                 val apiResponse = FileController.deleteFile(file, realm, context = context)
@@ -770,7 +780,11 @@ class CloudStorageProvider : DocumentsProvider() {
         SentryLog.d(TAG, "renameDocument(), id=$documentId")
 
         FileController.getRealmInstance(createUserDrive(documentId)).use { realm ->
-            FileController.getFileProxyById(getFileIdFromDocumentId(documentId), customRealm = realm)?.let { file ->
+            FileController.getFileProxyByUid(
+                realm,
+                getFileIdFromDocumentId(documentId),
+                createUserDrive(documentId).driveId,
+            )?.let { file ->
 
                 // Rename
                 val apiResponse = FileController.renameFile(file, displayName, realm)
@@ -796,9 +810,11 @@ class CloudStorageProvider : DocumentsProvider() {
 
         return FileController.getRealmInstance(createUserDrive(sourceDocumentId)).use { realm ->
 
+            val userDrive = createUserDrive(sourceDocumentId)
             val fileId = getFileIdFromDocumentId(sourceDocumentId)
             val file =
-                FileController.getFileProxyById(fileId, customRealm = realm) ?: throw IllegalStateException("File not found")
+                FileController.getFileProxyByUid(realm, fileId, userDrive.driveId)
+                    ?: throw IllegalStateException("File not found")
             val targetParentFileId = getFileIdFromDocumentId(targetParentDocumentId)
 
             val apiResponse = ApiRepository.duplicateFile(file, targetParentFileId)
@@ -1166,36 +1182,7 @@ class CloudStorageProvider : DocumentsProvider() {
         job = cursor.job
     }
 
-    private fun isDocumentIdDescendantOf(parentDocumentId: String, documentId: String): Boolean {
-        if (parentDocumentId == documentId) return false
-        return documentId.startsWith(parentDocumentId + SEPARATOR)
-    }
-
-    private fun computeDocumentType(documentId: String): CloudDocumentType {
-        val userId = getUserId(documentId)
-        if (documentId == userId) return CloudDocumentType.RootFolder
-
-        val fileFolderId = getFileIdFromDocumentId(documentId)
-        val isMySharesRoot = isSharedUri(documentId)
-                && fileFolderId == Utils.ROOT_ID
-                && documentId.split("/").getOrNull(1) == MY_SHARES_FOLDER_ID.toString()
-
-        if (isMySharesRoot) return CloudDocumentType.DriveFromMySharesFolder
-
-        return when (fileFolderId) {
-            SHARED_WITHME_FOLDER_ID -> CloudDocumentType.SharedWithMeFolder
-            MY_SHARES_FOLDER_ID -> CloudDocumentType.MySharesFolder
-            Utils.ROOT_ID -> CloudDocumentType.DriveFolder
-            else -> {
-                val userDrive = UserDrive(
-                    userId = userId.toInt(),
-                    driveId = getDriveFromDocId(documentId).id,
-                    sharedWithMe = comeFromSharedWithMe(documentId)
-                )
-                CloudDocumentType.FileOrFolder(fileFolderId, userDrive = userDrive)
-            }
-        }
-    }
+    private fun computeDocumentType(documentId: String): CloudDocumentType = DocumentIds.computeDocumentType(documentId)
 
     /**
      * Third-party SAF clients (which do not hold android.permission.MANAGE_DOCUMENTS) read the
@@ -1391,22 +1378,18 @@ class CloudStorageProvider : DocumentsProvider() {
         }
     }
 
-    private data class DriveDocument(val name: String, val id: Int)
-
     companion object {
 
         const val THUMBNAIL_CACHE_DIRECTORY = "thumbnails"
         private val mutex = Mutex()
 
         private const val TAG = "CloudStorageProvider"
-        private const val SEPARATOR = "/"
-        private const val DRIVE_SEPARATOR = "@"
-        private const val MY_SHARES_FOLDER_ID = -1
-        private const val SHARED_WITHME_FOLDER_ID = -2
+        private const val SEPARATOR = DocumentIds.SEPARATOR
+        private const val DRIVE_SEPARATOR = DocumentIds.DRIVE_SEPARATOR
+        private const val MY_SHARES_FOLDER_ID = DocumentIds.MY_SHARES_FOLDER_ID
+        private const val SHARED_WITHME_FOLDER_ID = DocumentIds.SHARED_WITHME_FOLDER_ID
         private const val PREFS_NAME = "cloud_storage_provider"
         private const val KEY_PROVIDER_DISABLED = "provider_disabled"
-
-        private val SHARED_URI_REGEX = Regex("\\d+/-\\d+/.+$DRIVE_SEPARATOR\\d+/\\d+")
 
         private var currentParentDocumentId: String? = null
 
@@ -1523,26 +1506,16 @@ class CloudStorageProvider : DocumentsProvider() {
             }
         }
 
-        private fun getUserId(documentId: String) = documentId.substringBefore(SEPARATOR)
+        private fun getUserId(documentId: String) = DocumentIds.getUserId(documentId)
 
-        private fun getFileIdFromDocumentId(documentId: String) = documentId.substringAfterLast(SEPARATOR).toInt()
+        private fun getFileIdFromDocumentId(documentId: String) = DocumentIds.getFileIdFromDocumentId(documentId)
 
-        private fun createFileDocumentId(parentDocumentId: String, fileId: Int, parent: String? = null): String {
-            val parentPath = if (parent == null) "" else "$parent$SEPARATOR"
-            return parentDocumentId.substringBeforeLast(SEPARATOR) + SEPARATOR + parentPath + fileId.toString()
-        }
+        private fun createFileDocumentId(parentDocumentId: String, fileId: Int, parent: String? = null): String =
+            DocumentIds.createFileDocumentId(parentDocumentId, fileId, parent)
 
-        private fun isSharedUri(documentId: String) = documentId.matches(SHARED_URI_REGEX)
+        private fun isSharedUri(documentId: String) = DocumentIds.isSharedUri(documentId)
 
-        private fun getDriveFromDocId(documentId: String): DriveDocument {
-            val parentDocumentId = documentId.substringBeforeLast(SEPARATOR)
-            return if (documentId.contains(DRIVE_SEPARATOR)) {
-                val drivePath = parentDocumentId.substringAfter(SEPARATOR)
-                val driveName = drivePath.substringBeforeLast(DRIVE_SEPARATOR)
-                val driveId = drivePath.substringAfterLast(DRIVE_SEPARATOR).toInt()
-                DriveDocument(name = driveName, id = driveId)
-            } else DriveDocument(name = "", id = -1)
-        }
+        private fun getDriveFromDocId(documentId: String): DriveDocument = DocumentIds.getDriveFromDocId(documentId)
 
         private fun getSortType(sortOrder: String?): File.SortType {
             return when (sortOrder) {
@@ -1577,8 +1550,7 @@ class CloudStorageProvider : DocumentsProvider() {
             return "${userDrive.userId}$SEPARATOR$sharedPrefix$driveNameAndId/${file.id}"
         }
 
-        private fun comeFromSharedWithMe(documentId: String): Boolean =
-            documentId.split("/").getOrNull(1) == SHARED_WITHME_FOLDER_ID.toString()
+        private fun comeFromSharedWithMe(documentId: String): Boolean = DocumentIds.comeFromSharedWithMe(documentId)
 
         private fun createUserDrive(documentId: String): UserDrive =
             UserDrive(
