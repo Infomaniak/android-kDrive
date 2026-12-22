@@ -369,7 +369,9 @@ class SafReproTest {
     @DisplayName("130 - (d) folder with more than 50 entries (paging)")
     fun d_folderWithMoreThan50Entries() {
         val setup = obtainSetup() ?: run { assumeTrue(false, "no account connected"); return }
-        val treeRoot = setup.driveRootDocId
+        // The biggest existing folder may not be under the drive root: root the tree on the
+        // folder itself (same as A2) so enforceTree passes.
+        val treeRoot = setup.bigDocId
 
         val results = requeryOnNotify(
             childrenUri(treeRoot, setup.bigDocId),
@@ -392,22 +394,57 @@ class SafReproTest {
     @DisplayName("140 - (e) concurrent listing: second folder replaces the slot during first job")
     fun e_concurrentSecondListDuringLoading() {
         val setup = obtainSetup() ?: run { assumeTrue(false, "no account connected"); return }
-        val treeRoot = setup.driveRootDocId
+        // Root each tree on the queried folder itself (biggest folder may not be under the drive root).
+        val bigTreeRoot = setup.bigDocId
+        val parentTreeRoot = setup.parentDocId
 
-        val big = queryOnce(childrenUri(treeRoot, setup.bigDocId), FULL_PROJECTION, "E/Big-first")
+        val big = queryOnce(childrenUri(bigTreeRoot, setup.bigDocId), FULL_PROJECTION, "E/Big-first")
         Thread.sleep(150)
-        val parent = queryOnce(childrenUri(treeRoot, setup.parentDocId), FULL_PROJECTION, "E/Parent-second")
+        val parent = queryOnce(childrenUri(parentTreeRoot, setup.parentDocId), FULL_PROJECTION, "E/Parent-second")
         Thread.sleep(3000)
 
         // Requery Big: its uri no longer matches the slot -> should trigger a brand new job (0 rows + loading)
-        val bigRequery = queryOnce(childrenUri(treeRoot, setup.bigDocId), FULL_PROJECTION, "E/Big-requery-after-slot-loss")
-        val bigComplete = listUntilComplete(childrenUri(treeRoot, setup.bigDocId), FULL_PROJECTION, "E/Big-final", timeoutMs = 60_000)
+        val bigRequery = queryOnce(childrenUri(bigTreeRoot, setup.bigDocId), FULL_PROJECTION, "E/Big-requery-after-slot-loss")
+        val bigComplete = listUntilComplete(childrenUri(bigTreeRoot, setup.bigDocId), FULL_PROJECTION, "E/Big-final", timeoutMs = 60_000)
 
         reportLine(
             "E RESULT bigFirst=${big.count}rows/loading=${big.loading} " +
                     "parentSecond=${parent.count}rows/loading=${parent.loading} " +
                     "bigRequery=${bigRequery.count}rows/loading=${bigRequery.loading} bigFinal=${bigComplete.count}rows"
         )
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // 155: notification delivery: observer registered BEFORE the query (no registration race)
+    // ---------------------------------------------------------------------------------------------
+    @Test
+    @Order(155)
+    @DisplayName("155 - notifyChange URI match: observer registered before query")
+    fun notifyChangeUriMatch() {
+        val setup = obtainSetup() ?: run { assumeTrue(false, "no account connected"); return }
+        val latch = CountDownLatch(1)
+        var notified = false
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                notified = true
+                latch.countDown()
+            }
+        }
+        val uri = childrenUri(setup.parentDocId, setup.vaultDocId)
+        context.contentResolver.registerContentObserver(uri, true, observer)
+        try {
+            val first = queryOnce(uri, FULL_PROJECTION, "155/first")
+            val fired = latch.await(2, TimeUnit.SECONDS)
+            reportLine(
+                "155 NOTIFY observer fired=$notified (await=$fired) after first=${first.count}rows/loading=${first.loading}"
+            )
+            if (notified) {
+                val second = queryOnce(uri, FULL_PROJECTION, "155/after-notify")
+                reportLine("155 after-notify=${second.count}rows/loading=${second.loading}")
+            }
+        } finally {
+            context.contentResolver.unregisterContentObserver(observer)
+        }
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -420,7 +457,13 @@ class SafReproTest {
         val setup = obtainSetup() ?: run { assumeTrue(false, "no account connected"); return }
 
         val provider = CloudStorageProvider()
-        provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+        provider.attachInfo(context, ProviderInfo().apply {
+                    authority = AUTHORITY
+                    exported = true
+                    grantUriPermissions = true
+                    readPermission = "android.permission.MANAGE_DOCUMENTS"
+                    writePermission = "android.permission.MANAGE_DOCUMENTS"
+                })
         setChromeOsField(provider, true)
 
         val t0 = SystemClock.elapsedRealtime()
@@ -451,9 +494,18 @@ class SafReproTest {
         // --- In-process: precise exception type, no app crash ---
         try {
             val provider = CloudStorageProvider()
-            provider.attachInfo(context, ProviderInfo().apply { authority = AUTHORITY })
+            provider.attachInfo(context, ProviderInfo().apply {
+                    authority = AUTHORITY
+                    exported = true
+                    grantUriPermissions = true
+                    readPermission = "android.permission.MANAGE_DOCUMENTS"
+                    writePermission = "android.permission.MANAGE_DOCUMENTS"
+                })
             // ChromeOS stays false (default): async path, first call returns fast with the slot registered
             queryOnce(childrenUri(setup.parentDocId, setup.level1DocId), CRYPTOMATOR_PROJECTION, "900/inproc/first")
+            // Wait so the async job fills the slot: restore must serve a NON-empty cursor to hit
+            // the reduced-projection read path.
+            Thread.sleep(1500)
             val inProc = runCatching {
                 provider.queryChildDocuments(setup.level1DocId, CRYPTOMATOR_PROJECTION, /* sortOrder */ null as String?)
             }
@@ -471,6 +523,7 @@ class SafReproTest {
 
         // --- Cross-process: the same restore path as a real external client (kills the app process) ---
         queryOnce(childrenUri(setup.parentDocId, setup.level2DocId), CRYPTOMATOR_PROJECTION, "900/crossproc/first")
+        Thread.sleep(1500)
         val crossProc = queryOnce(
             childrenUri(setup.parentDocId, setup.level2DocId),
             CRYPTOMATOR_PROJECTION,
