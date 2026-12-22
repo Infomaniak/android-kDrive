@@ -25,9 +25,9 @@ import androidx.navigation.fragment.navArgs
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.models.file.SpecialFolder.RecentChanges
+import com.infomaniak.drive.extensions.setPagination
 import com.infomaniak.drive.ui.fileList.multiSelect.MultiSelectActionsBottomSheetDialog
 import com.infomaniak.drive.ui.fileList.multiSelect.RecentChangesMultiSelectActionsBottomSheetDialog
-import com.infomaniak.drive.extensions.setPagination
 import com.infomaniak.drive.utils.Utils
 
 class RecentChangesFragment : FileSubTypeListFragment() {
