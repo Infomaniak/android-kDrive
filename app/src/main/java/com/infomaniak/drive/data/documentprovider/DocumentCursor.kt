@@ -23,6 +23,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.DocumentsContract
 import com.infomaniak.drive.R
+import kotlinx.coroutines.CompletableJob
 import kotlinx.coroutines.Job
 
 class DocumentCursor(
@@ -31,7 +32,7 @@ class DocumentCursor(
 ) : MatrixCursor(projection) {
     private var _extras = Bundle.EMPTY
 
-    var job: Job = Job()
+    var job: CompletableJob = Job()
 
     override fun getExtras(): Bundle {
         return _extras
