@@ -882,7 +882,7 @@ open class FileListFragment : MultiSelectFragment(
         override fun invoke() {
             // Wait for this screen to resume before capturing the current back stack entry, once per view.
             viewLifecycleOwner.lifecycleScope.launch {
-                lifecycle.withResumed {
+                viewLifecycleOwner.lifecycle.withResumed {
                     getBackNavigationResult<SortType>(SORT_TYPE_OPTION_KEY) { newSortType ->
                         trackEvent(MatomoCategory.FileList.value, newSortType.name)
                         fileListViewModel.sortType = newSortType
