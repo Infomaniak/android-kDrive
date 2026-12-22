@@ -308,7 +308,7 @@ object FolderFilesProvider {
 
         ensureActive()
 
-        handleRemoteFiles(realm, apiResponse, folderFilesProviderArgs, folderProxy)
+        handleRemoteFiles(realm, apiResponse, folderFilesProviderArgs, folderProxy, okHttpClient)
     }
 
     private fun handleRemoteFiles(
@@ -361,7 +361,13 @@ object FolderFilesProvider {
         SentryLog.i(TAG, "loadFromLocal")
         val localFolderWithoutChildren = folderProxy?.let { realm.copyFromRealm(it, 1) } ?: return null
         val sortedFolderFiles = if (withChildren) FileController.getLocalSortedFolderFiles(folderProxy, order) else arrayListOf()
-        return FolderFilesProviderResult(folder = localFolderWithoutChildren, folderFiles = sortedFolderFiles, isComplete = true)
+        // Never pretend a failed or partial listing is complete: the caller would serve the
+        // stale cache as a final result, or wipe the cursor's content.
+        return FolderFilesProviderResult(
+            folder = localFolderWithoutChildren,
+            folderFiles = sortedFolderFiles,
+            isComplete = folderProxy?.isComplete == true,
+        )
     }
 
     private fun needToLoadFromRemote(sourceRestrictionType: SourceRestrictionType, folderProxy: File?): Boolean {
