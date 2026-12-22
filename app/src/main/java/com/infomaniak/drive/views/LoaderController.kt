@@ -15,7 +15,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.infomaniak.core.legacy.views
+package com.infomaniak.drive.views
 
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator

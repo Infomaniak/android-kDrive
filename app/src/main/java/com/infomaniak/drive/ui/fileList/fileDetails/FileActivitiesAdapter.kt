@@ -25,11 +25,11 @@ import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView.ViewHolder
 import coil3.load
-import com.infomaniak.core.legacy.views.LoaderAdapter
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.models.FileActivity
 import com.infomaniak.drive.databinding.ItemFileActivityBinding
 import com.infomaniak.drive.utils.loadAvatar
+import com.infomaniak.drive.views.LoaderAdapter
 import java.text.SimpleDateFormat
 import java.util.Date
 

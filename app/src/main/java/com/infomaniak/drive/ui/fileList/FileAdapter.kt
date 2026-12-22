@@ -34,7 +34,6 @@ import coil3.ImageLoader
 import coil3.imageLoader
 import com.google.android.material.card.MaterialCardView
 import com.infomaniak.drive.databinding.ItemLoadingBinding
-import com.infomaniak.core.legacy.views.LoaderAdapter.Companion.VIEW_TYPE_LOADING
 import com.infomaniak.core.ui.view.utils.toPx
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.models.AppSettings
@@ -51,6 +50,7 @@ import com.infomaniak.drive.utils.Utils
 import com.infomaniak.drive.utils.setCornersRadius
 import com.infomaniak.drive.utils.setFileItem
 import com.infomaniak.drive.utils.setupFileProgress
+import com.infomaniak.drive.views.LoaderAdapter.Companion.VIEW_TYPE_LOADING
 import io.realm.OrderedRealmCollection
 import io.realm.Realm
 import io.realm.RealmList
