@@ -32,6 +32,7 @@ import com.infomaniak.drive.data.api.ApiRepository
 import com.infomaniak.drive.data.api.UploadTask
 import com.infomaniak.drive.data.api.UploadTask.Companion.ConflictOption
 import com.infomaniak.drive.data.cache.DriveInfosController
+import com.infomaniak.drive.data.models.upload.UploadError
 import com.infomaniak.drive.data.sync.UploadMigration
 import com.infomaniak.drive.utils.AccountUtils
 import com.infomaniak.drive.utils.IOFile
@@ -70,6 +71,7 @@ open class UploadFile(
     var uploadAt: Date? = null,
     var uploadHost: String? = null,
     var userId: Int = -1,
+    var uploadError: String? = null,
 ) : RealmObject() {
 
     @delegate:Ignore
@@ -96,6 +98,8 @@ open class UploadFile(
 
     fun isSync() = type == Type.SYNC.name
 
+    fun hasWorkerPriority() = !isSync()
+
     fun isSyncOffline() = type == Type.SYNC_OFFLINE.name
 
     private fun isCloudStorage() = type == Type.CLOUD_STORAGE.name
@@ -116,6 +120,21 @@ open class UploadFile(
     }
 
     fun getUriObject() = uri.toUri()
+
+    fun setUploadError(error: UploadError?) {
+        if (uploadError == error?.name) return
+
+        getRealmInstance().use { realm ->
+            uploadFileByUriQuery(realm, uri).findFirst()?.let { uploadFile ->
+                realm.executeTransaction { uploadFile.uploadError = error?.name }
+            }
+        }
+        uploadError = error?.name
+    }
+
+    fun retainOrDeleteAfterFailure(error: UploadError) {
+        if (isSync()) deleteIfExists(keepFile = true) else setUploadError(error)
+    }
 
     fun getOriginalUri(context: Context): Uri {
         val uriObject = getUriObject()
@@ -222,6 +241,23 @@ open class UploadFile(
             }
         }
 
+        private fun workerEligibleUploadsQuery(realm: Realm, onlyCurrentUser: Boolean = false): RealmQuery<UploadFile> {
+            val retriedErrors = UploadError.entries.filter { it.isRetriedAutomatically }.map { it.name }
+            return pendingUploadsQuery(
+                realm = realm,
+                onlyCurrentUser = onlyCurrentUser,
+                driveIds = if (onlyCurrentUser) currentDriveAndSharedWithMeIds() else null,
+            ).beginGroup()
+                .equalTo(UploadFile::type.name, Type.SYNC.name)
+                .or().isNull(UploadFile::uploadError.name)
+                .or().oneOf(UploadFile::uploadError.name, retriedErrors.toTypedArray<String?>())
+                .endGroup()
+        }
+
+        private fun priorityUploadsQuery(realm: Realm): RealmQuery<UploadFile> {
+            return workerEligibleUploadsQuery(realm).notEqualTo(UploadFile::type.name, Type.SYNC.name)
+        }
+
         private fun allPendingFoldersQuery(realm: Realm): RealmQuery<UploadFile> {
             return pendingUploadsQuery(realm, onlyCurrentUser = true, driveIds = currentDriveAndSharedWithMeIds())
                 .distinct(UploadFile::remoteFolder.name)
@@ -235,24 +271,19 @@ open class UploadFile(
         fun getAllPendingUploads(customRealm: Realm? = null): ArrayList<UploadFile> {
             val block: (Realm) -> ArrayList<UploadFile> = { realm ->
                 realm.refresh() // TODO: (Realm kotlin) - Remove when we update to Realm Kotlin
-                val results = pendingUploadsQuery(realm).findAll()
-                val priorityUploadFiles = results.where().notEqualTo(UploadFile::type.name, Type.SYNC.name).findAll()
-                val syncUploadFiles = results.where().equalTo(UploadFile::type.name, Type.SYNC.name).findAll()
-                arrayListOf(
-                    *realm.copyFromRealm(priorityUploadFiles, 0).toTypedArray(),
-                    *realm.copyFromRealm(syncUploadFiles, 0).toTypedArray()
+                ArrayList(
+                    realm.copyFromRealm(workerEligibleUploadsQuery(realm).findAll(), 0)
+                        .sortedByDescending(UploadFile::hasWorkerPriority)
                 )
             }
 
             return customRealm?.let(block) ?: getRealmInstance().use(block)
         }
 
-        fun getAllPendingUploadsWithoutPriorityCount(realm: Realm): Long {
-            return pendingUploadsQuery(realm).count()
-        }
+        fun getPriorityWorkerUploadsCount(): Long = getRealmInstance().use { priorityUploadsQuery(it).count() }
 
-        fun getAllPendingPriorityFilesCount(): Long {
-            return getRealmInstance().use { pendingUploadsQuery(it).notEqualTo(UploadFile::type.name, Type.SYNC.name).count() }
+        fun hasNewPriorityWorkerUploads(knownUris: Set<String>): Boolean = getRealmInstance().use { realm ->
+            priorityUploadsQuery(realm).findAll().any { it.uri !in knownUris }
         }
 
         fun getAllPendingFolders(realm: Realm): RealmResults<UploadFile>? {
@@ -263,37 +294,54 @@ open class UploadFile(
             return allPendingFoldersQuery(realm).count()
         }
 
-        fun getCurrentUserPendingUploads(realm: Realm, folderId: Int): RealmResults<UploadFile>? {
-            return pendingUploadsQuery(realm, folderId, true).findAll()
+        fun getCurrentUserPendingUploads(realm: Realm, folderId: Int? = null): RealmResults<UploadFile> {
+            return pendingUploadsQuery(
+                realm = realm,
+                folderId = folderId,
+                onlyCurrentUser = true,
+                driveIds = currentDriveAndSharedWithMeIds()
+            ).findAll()
         }
 
         fun getAllPendingUploadsCount(customRealm: Realm? = null): Int {
             val block: (Realm) -> Int = { realm ->
                 realm.refresh() // TODO: (Realm kotlin) - Remove when we update to Realm Kotlin
-                pendingUploadsQuery(realm).count().toInt()
+                workerEligibleUploadsQuery(realm).count().toInt()
             }
 
             return customRealm?.let(block) ?: getRealmInstance().use(block)
         }
 
-        fun getCurrentUserPendingUploadsCount(folderId: Int? = null): Int {
-            return getRealmInstance().use { realm ->
-                realm.refresh() // TODO: (Realm kotlin) - Remove when we update to Realm Kotlin
-                pendingUploadsQuery(realm, folderId, true, driveIds = currentDriveAndSharedWithMeIds()).count().toInt()
+        fun hasCurrentUserWorkerUploads(): Boolean = getRealmInstance().use { realm ->
+            realm.refresh() // TODO: (Realm kotlin) - Remove when we update to Realm Kotlin
+            workerEligibleUploadsQuery(realm, onlyCurrentUser = true).count() > 0L
+        }
+
+        fun isDestinationUnavailable(folderId: Int, driveId: Int): Boolean = getRealmInstance().use { realm ->
+            pendingUploadsQuery(realm, folderId, onlyCurrentUser = true, driveIds = arrayOf(driveId))
+                .equalTo(UploadFile::uploadError.name, UploadError.DESTINATION_UNAVAILABLE.name)
+                .count() > 0L
+        }
+
+        fun clearCurrentUserUploadErrors(folderId: Int?) {
+            getRealmInstance().use {
+                it.executeTransaction { realm ->
+                    getCurrentUserPendingUploads(realm, folderId).setString(UploadFile::uploadError.name, null)
+                }
             }
         }
 
-        fun getCurrentUserPendingUploadFile(folderId: Int? = null): RealmResults<UploadFile> {
-            return pendingUploadsQuery(
-                realm = getRealmInstance(),
-                folderId = folderId,
-                onlyCurrentUser = true,
-                driveIds = currentDriveAndSharedWithMeIds()
-            ).findAllAsync()
+        fun getCurrentUserPendingUploadsCount(folderId: Int? = null): Int {
+            return getRealmInstance().use { realm ->
+                realm.refresh() // TODO: (Realm kotlin) - Remove when we update to Realm Kotlin
+                getCurrentUserPendingUploads(realm, folderId).count()
+            }
         }
 
-        fun getCurrentUserPendingUploadFilesCount(folderId: Int?): Flow<Int> {
-            return getCurrentUserPendingUploadFile(folderId).toFlow().map(Collection<*>::count)
+        fun getCurrentUserPendingUploadFilesCountFlow(folderId: Int?): Flow<Int> {
+            return getCurrentUserPendingUploads(getRealmInstance(), folderId)
+                .toFlow()
+                .map(Collection<*>::count)
         }
 
         fun getAllUploadedFiles(type: String = Type.SYNC.name): List<UploadFile>? = getRealmInstance().use { realm ->
@@ -371,53 +419,6 @@ open class UploadFile(
                         uri.toFile().apply { if (exists()) delete() }
                     }
                     uploadFileRealm.deleteFromRealm()
-                }
-            }
-        }
-
-        fun cancelAllPendingFilesSessions(folderId: Int) {
-            getRealmInstance().use { realm ->
-                realm.uploadTable
-                    .equalTo(UploadFile::remoteFolder.name, folderId)
-                    .isNull(UploadFile::uploadAt.name)
-                    .isNotNull(UploadFile::uploadToken.name)
-                    .findAll()?.onEach { uploadFileProxy ->
-                        with(uploadFileProxy) {
-                            ApiRepository.cancelSession(driveId, uploadToken!!, okHttpClient)
-                        }
-                    }
-            }
-        }
-
-        fun deleteAll(folderId: Int?, permanently: Boolean = false) {
-            getRealmInstance().use {
-                it.executeTransaction { realm ->
-                    // Delete all data files for all uploads with scheme FILE
-                    realm.uploadTable
-                        .apply { folderId?.let { equalTo(UploadFile::remoteFolder.name, folderId) } }
-                        .beginsWith(UploadFile::uri.name, ContentResolver.SCHEME_FILE)
-                        .findAll().forEach { uploadFile ->
-                            if (!uploadFile.isSyncOffline()) uploadFile.getUriObject().toFile().apply { if (exists()) delete() }
-                        }
-
-                    if (permanently) {
-                        realm.uploadTable
-                            .apply { folderId?.let { equalTo(UploadFile::remoteFolder.name, folderId) } }
-                            .isNull(UploadFile::uploadAt.name)
-                            .findAll().deleteAllFromRealm()
-                    } else {
-                        // Delete all uploads with type SYNC
-                        pendingUploadsQuery(realm, folderId)
-                            .equalTo(UploadFile::type.name, Type.SYNC.name)
-                            .isNull(UploadFile::uploadAt.name)
-                            .findAll().forEach { uploadFile -> uploadFile.deletedAt = Date() }
-
-                        // Delete all uploads without type SYNC
-                        realm.uploadTable
-                            .apply { folderId?.let { equalTo(UploadFile::remoteFolder.name, folderId) } }
-                            .notEqualTo(UploadFile::type.name, Type.SYNC.name)
-                            .findAll().deleteAllFromRealm()
-                    }
                 }
             }
         }

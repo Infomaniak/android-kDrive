@@ -107,7 +107,7 @@ class PendingFilesView @JvmOverloads constructor(
     private fun observeFolderId() {
         folderObserverJob = findViewTreeLifecycleOwner()?.lifecycleScope?.launch {
             folderId.map(::transformOtherRootToNull)
-                .flatMapLatest(UploadFile::getCurrentUserPendingUploadFilesCount)
+                .flatMapLatest(UploadFile::getCurrentUserPendingUploadFilesCountFlow)
                 .distinctUntilChanged()
                 .collect(::updateUploadFileInProgress)
         }

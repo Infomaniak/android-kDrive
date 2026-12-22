@@ -53,6 +53,7 @@ import com.infomaniak.drive.data.models.MediaFolder
 import com.infomaniak.drive.data.models.SyncSettings
 import com.infomaniak.drive.data.models.UploadFile
 import com.infomaniak.drive.data.models.UploadFile.Companion.getRealmInstance
+import com.infomaniak.drive.data.models.upload.UploadError
 import com.infomaniak.drive.data.services.UploadWorkerErrorHandling.runUploadCatching
 import com.infomaniak.drive.data.sync.UploadNotifications
 import com.infomaniak.drive.data.sync.UploadNotifications.appendBigDescription
@@ -90,7 +91,7 @@ class UploadWorker(appContext: Context, params: WorkerParameters) : CoroutineWor
 
     private val failedNamesMap = mutableMapOf<String, String>()
     private val successNames = mutableListOf<String>()
-    private var failedCount = 0
+    private val unavailableDestinations = mutableSetOf<UploadDestination>()
     private var successCount = 0
 
     var currentUploadFile: UploadFile? = null
@@ -138,7 +139,7 @@ class UploadWorker(appContext: Context, params: WorkerParameters) : CoroutineWor
 
                 syncNewPendingUploads = when {
                     applicationContext.hasPermissions(readMediaPermissions) -> UploadFile.getAllPendingUploadsCount() > 0
-                    else -> UploadFile.getAllPendingPriorityFilesCount() > 0
+                    else -> UploadFile.getPriorityWorkerUploadsCount() > 0
                 }
 
                 // Update next iteration
@@ -195,6 +196,7 @@ class UploadWorker(appContext: Context, params: WorkerParameters) : CoroutineWor
 
         if (uploadFiles.isNotEmpty()) {
             initUploadPendingCounter(uploadFiles.size)
+            val knownUris = uploadFiles.mapTo(mutableSetOf()) { it.uri }
 
             for ((index, fileToUpload) in uploadFiles.withIndex()) {
                 val isLastFile = index == uploadFiles.lastIndex
@@ -206,10 +208,12 @@ class UploadWorker(appContext: Context, params: WorkerParameters) : CoroutineWor
                 pendingUploadCounter.dec()
                 // Stop recursion if all files have been processed and there are only errors.
                 val allNotUploadedCount = failedNamesMap.count() + notSyncFiles.count()
-                if (isLastFile && allNotUploadedCount == UploadFile.getAllPendingUploadsCount()) break
+                if (isLastFile && allNotUploadedCount >= UploadFile.getAllPendingUploadsCount()) break
                 // If there is a new file during the sync and it has priority (ex: Manual uploads),
                 // then we start again in order to process the priority files first.
-                if (fileToUpload.isSync() && UploadFile.getAllPendingPriorityFilesCount() > 0) return@autoCancelScope uploadPendingFiles()
+                if (!fileToUpload.hasWorkerPriority() && UploadFile.hasNewPriorityWorkerUploads(knownUris)) {
+                    return@autoCancelScope uploadPendingFiles()
+                }
             }
         }
         uploadedCount = successCount
@@ -220,7 +224,7 @@ class UploadWorker(appContext: Context, params: WorkerParameters) : CoroutineWor
             context = applicationContext,
             successCount = successCount,
             successNames = successNames,
-            failedCount = failedCount,
+            failedCount = failedNamesMap.size,
             failedNames = failedNamesMap.values,
         )
         if (uploadedCount > 0) Result.success() else Result.failure()
@@ -257,6 +261,10 @@ class UploadWorker(appContext: Context, params: WorkerParameters) : CoroutineWor
         val canReadMedia = applicationContext.hasPermissions(readMediaPermissions)
 
         val fileUploadedWithSuccess = when {
+            !uploadFile.isSync() && uploadFile.destination() in unavailableDestinations -> {
+                uploadFile.setUploadError(UploadError.DESTINATION_UNAVAILABLE)
+                false
+            }
             canReadMedia || uploadFile.isSync().not() -> uploadFile.upload(isLastFile)
             else -> {
                 reportMissingPermissionsForSync()
@@ -273,21 +281,18 @@ class UploadWorker(appContext: Context, params: WorkerParameters) : CoroutineWor
             SentryLog.i(TAG, "uploadFile: file upload failed")
             if (failedNamesMap[uploadFile.uri] == null) {
                 failedNamesMap[uploadFile.uri] = uploadFile.fileName
-                failedCount++
             }
         }
     }
 
     private fun checkUploadCountReliability(realm: Realm, pendingCount: Int) {
-        val allPendingUploadsCount = UploadFile.getAllPendingUploadsCount(realm)
-        if (allPendingUploadsCount != pendingCount) {
-            val allPendingUploadsWithoutPriorityCount = UploadFile.getAllPendingUploadsWithoutPriorityCount(realm)
+        val workerUploadsCount = UploadFile.getAllPendingUploadsCount(realm)
+        if (workerUploadsCount != pendingCount) {
             SentryLog.i(
                 tag = TAG,
                 msg = "Pending uploads count change (" +
                         "pendingCount = $pendingCount, " +
-                        "realmAllPendingUploadsCount = $allPendingUploadsCount, " +
-                        "allPendingUploadsWithoutPriorityCount = $allPendingUploadsWithoutPriorityCount" +
+                        "realmWorkerUploadsCount = $workerUploadsCount" +
                         ")"
             )
 
@@ -299,6 +304,7 @@ class UploadWorker(appContext: Context, params: WorkerParameters) : CoroutineWor
         val uri = getUriObject()
 
         currentUploadFile = this@upload
+        setUploadError(null)
 
         try {
             if (isSchemeFile()) {
@@ -309,6 +315,7 @@ class UploadWorker(appContext: Context, params: WorkerParameters) : CoroutineWor
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: AllowedFileSizeExceededException) {
+            setUploadError(UploadError.FILE_TOO_LARGE)
             SentryLog.e(TAG, "total chunks exceeded", exception) { scope ->
                 scope.setExtra("half heap", "${Runtime.getRuntime().maxMemory() / 2}")
                 scope.setExtra("available ram memory", "${applicationContext.getAvailableMemory().availMem}")
@@ -317,8 +324,10 @@ class UploadWorker(appContext: Context, params: WorkerParameters) : CoroutineWor
             if (isLastFile) throw exception
             false
         } catch (exception: Exception) {
+            setUploadError(UploadError.fromException(exception))
             SentryLog.w(TAG, "upload: failed", exception)
-            handleException(exception)
+            if (exception is UploadTask.FolderNotFoundException) unavailableDestinations += destination()
+            if (!canSkipAfter(exception)) handleException(exception)
             false
         }
     }
@@ -328,7 +337,7 @@ class UploadWorker(appContext: Context, params: WorkerParameters) : CoroutineWor
         val cacheFile = uri.toFile().apply {
             if (!exists()) {
                 SentryLog.i(TAG, "uploadSchemeFile: file doesn't exist")
-                deleteIfExists()
+                retainOrDeleteAfterFailure(UploadError.SOURCE_UNAVAILABLE)
                 return false
             }
         }
@@ -350,11 +359,15 @@ class UploadWorker(appContext: Context, params: WorkerParameters) : CoroutineWor
                 startUploadFile(cursor.getPreciseFileSize(uri))
             } else {
                 val sentryMessage = "$fileName moveToFirst failed - count(${cursor.count}), columns($columns)"
-                SentryLog.w(TAG, "uploadSchemeContent: $sentryMessage")
-                deleteIfExists(keepFile = isSync())
+                SentryLog.i(TAG, "uploadSchemeContent: $sentryMessage")
+                retainOrDeleteAfterFailure(UploadError.SOURCE_UNAVAILABLE)
                 false
             }
-        } ?: false
+        } ?: run {
+            SentryLog.i(TAG, "uploadSchemeContent: provider returned no cursor")
+            retainOrDeleteAfterFailure(UploadError.SOURCE_UNAVAILABLE)
+            false
+        }
     }
 
     private suspend fun UploadFile.startUploadFile(size: Long?): Boolean {
@@ -411,11 +424,19 @@ class UploadWorker(appContext: Context, params: WorkerParameters) : CoroutineWor
         )
     }
 
+    private fun UploadFile.canSkipAfter(exception: Exception): Boolean {
+        return !isSync() && (exception is UploadTask.FolderNotFoundException ||
+                exception is UploadTask.QuotaExceededException ||
+                exception is UploadTask.LimitExceededException)
+    }
+
+    private fun UploadFile.destination() = UploadDestination(userId, driveId, remoteFolder)
+
     private fun UploadFile.handleException(exception: Exception) {
         when (exception) {
             is CancellationException -> throw exception
             is SecurityException, is IllegalStateException, is IllegalArgumentException -> {
-                deleteIfExists(keepFile = isSync())
+                if (isSync()) deleteIfExists(keepFile = true)
 
                 // If is an ACTION_OPEN_DOCUMENT exception and the file is older than August 17, 2022 we ignore sentry
                 if (Date(getLastModified()) < Date(1660736262000) && exception.message?.contains("ACTION_OPEN_DOCUMENT") == true) return
@@ -576,6 +597,8 @@ class UploadWorker(appContext: Context, params: WorkerParameters) : CoroutineWor
     private fun isMeteredNetwork() = runCatching { connectivityManager.isActiveNetworkMetered }.getOrDefault(true)
 
     private fun MutableStateFlow<Int>.dec() = update { it.dec() }
+
+    private data class UploadDestination(val userId: Int, val driveId: Int, val folderId: Int)
 
     companion object {
         const val TAG = "upload_worker"

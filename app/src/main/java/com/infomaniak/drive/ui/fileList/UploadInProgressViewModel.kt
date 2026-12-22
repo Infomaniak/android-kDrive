@@ -27,6 +27,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.liveData
 import com.infomaniak.core.file.getEstimatedFileSize
+import com.infomaniak.drive.R
 import com.infomaniak.drive.data.api.ApiRepository
 import com.infomaniak.drive.data.cache.DriveInfosController
 import com.infomaniak.drive.data.cache.FileController
@@ -38,6 +39,7 @@ import io.realm.Realm
 import io.realm.RealmResults
 import io.sentry.Sentry
 import io.sentry.SentryLevel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 
@@ -48,18 +50,17 @@ class UploadInProgressViewModel(application: Application) : AndroidViewModel(app
     private inline val context: Context get() = getApplication<Application>().applicationContext
     private val getFolderJob = Job()
 
-    fun getFolder(folderId: Int, userDrive: UserDrive) = liveData(getFolderJob + Dispatchers.IO) {
+    fun getFolderName(folderId: Int, userDrive: UserDrive) = liveData(getFolderJob + Dispatchers.IO) {
         val localFolder = FileController.getFileByUidOrId(folderId, userDrive)
         var remoteFolder: File? = null
 
         if (localFolder == null) {
             with(ApiRepository.getFileDetails(File(id = folderId, driveId = userDrive.driveId))) {
-                if (error?.code == "object_not_found") UploadFile.deleteAll(folderId, permanently = true)
                 remoteFolder = data
             }
         }
 
-        emit(localFolder ?: remoteFolder)
+        emit(localFolder?.name ?: remoteFolder?.name ?: getMissingFolderName(folderId, userDrive.driveId))
     }
 
     fun getPendingFolders(): LiveData<List<File>> = liveData(Dispatchers.IO) {
@@ -71,14 +72,16 @@ class UploadInProgressViewModel(application: Application) : AndroidViewModel(app
         emit(list)
     }
 
-    fun getPendingFiles(folderId: Int) = liveData<Pair<ArrayList<File>, ArrayList<UploadFile>>?>(Dispatchers.IO) {
+    fun getPendingFiles(folderId: Int) = liveData(Dispatchers.IO) {
         val uploadFiles = UploadFile.getRealmInstance().use { realm ->
-            UploadFile.getCurrentUserPendingUploads(realm, folderId)?.let { uploadFilesProxy ->
-                ArrayList(realm.copyFromRealm(uploadFilesProxy, 0))
-            }
+            realm.copyFromRealm(UploadFile.getCurrentUserPendingUploads(realm, folderId), 0)
         }
+        emit(PendingFiles(generateUploadFiles(uploadFiles), uploadFiles))
+    }
 
-        uploadFiles?.let { emit(generateUploadFiles(it) to it) } ?: emit(null)
+    private fun getMissingFolderName(folderId: Int, driveId: Int): String {
+        val isUnavailable = UploadFile.isDestinationUnavailable(folderId, driveId)
+        return context.getString(if (isUnavailable) R.string.uploadFolderNotFoundError else R.string.allFolder)
     }
 
     private fun generateFolderFiles(pendingFolders: RealmResults<UploadFile>): ArrayList<File> {
@@ -98,13 +101,19 @@ class UploadInProgressViewModel(application: Application) : AndroidViewModel(app
             }
 
             val userDrive = UserDrive(driveId = driveId, sharedWithMe = isSharedWithMe, driveName = driveName)
-            createFolderFile(uploadFile.remoteFolder, userDrive)?.let(files::add)
+            files.add(
+                createFolderFile(uploadFile.remoteFolder, userDrive) ?: File(
+                    id = uploadFile.remoteFolder,
+                    name = getMissingFolderName(uploadFile.remoteFolder, driveId),
+                    type = File.Type.DIRECTORY.value,
+                    isFromUploads = true,
+                )
+            )
         }
-
         return files
     }
 
-    private suspend fun generateUploadFiles(uploadFiles: ArrayList<UploadFile>): ArrayList<File> {
+    private suspend fun generateUploadFiles(uploadFiles: List<UploadFile>): ArrayList<File> {
         val files = arrayListOf<File>()
 
         uploadFiles.forEach { uploadFile ->
@@ -112,20 +121,21 @@ class UploadInProgressViewModel(application: Application) : AndroidViewModel(app
 
             if (uri.scheme.equals(ContentResolver.SCHEME_CONTENT)) {
                 try {
-                    context.contentResolver?.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
-                        if (cursor.moveToFirst()) {
-                            val size = cursor.getEstimatedFileSize(uri)
-                            files.add(
-                                File(
-                                    id = uploadFile.uri.hashCode(),
-                                    name = uploadFile.fileName,
-                                    path = uploadFile.uri,
-                                    size = size,
-                                    isFromUploads = true,
-                                )
-                            )
-                        }
-                    }
+                    val size = context.contentResolver?.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+                        ?.use { cursor ->
+                            if (cursor.moveToFirst()) cursor.getEstimatedFileSize(uri) else uploadFile.fileSize
+                        } ?: uploadFile.fileSize
+                    files.add(
+                        File(
+                            id = uploadFile.uri.hashCode(),
+                            name = uploadFile.fileName,
+                            path = uploadFile.uri,
+                            size = size,
+                            isFromUploads = true,
+                        ).apply { uploadError = uploadFile.uploadError }
+                    )
+                } catch (exception: CancellationException) {
+                    throw exception
                 } catch (exception: Exception) {
                     exception.printStackTrace()
                     files.add(
@@ -133,8 +143,9 @@ class UploadInProgressViewModel(application: Application) : AndroidViewModel(app
                             id = uploadFile.uri.hashCode(),
                             name = uploadFile.fileName,
                             path = uploadFile.uri,
+                            size = uploadFile.fileSize,
                             isFromUploads = true,
-                        )
+                        ).apply { uploadError = uploadFile.uploadError }
                     )
 
                     Sentry.captureException(exception) { scope -> scope.level = SentryLevel.WARNING }
@@ -147,7 +158,7 @@ class UploadInProgressViewModel(application: Application) : AndroidViewModel(app
                         path = uploadFile.uri,
                         size = uri.toFile().length(),
                         isFromUploads = true,
-                    )
+                    ).apply { uploadError = uploadFile.uploadError }
                 )
             }
         }
@@ -173,4 +184,6 @@ class UploadInProgressViewModel(application: Application) : AndroidViewModel(app
         super.onCleared()
         realmUpload.close()
     }
+
+    class PendingFiles(val files: List<File>, val uploadFiles: List<UploadFile>)
 }

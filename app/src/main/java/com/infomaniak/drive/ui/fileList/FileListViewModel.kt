@@ -317,7 +317,7 @@ class FileListViewModel(application: Application) : AndroidViewModel(application
             val positions = arrayListOf<Pair<Position, FileId>>()
             UploadFile.getRealmInstance().use { uploadRealm ->
                 val realmUploadFiles =
-                    if (isFileType) UploadFile.getAllPendingUploads(customRealm = uploadRealm)
+                    if (isFileType) UploadFile.getCurrentUserPendingUploads(realm = uploadRealm)
                     else UploadFile.getAllPendingFolders(realm = uploadRealm)
 
                 adapterPendingFileIds.forEachIndexed { index, fileId ->
