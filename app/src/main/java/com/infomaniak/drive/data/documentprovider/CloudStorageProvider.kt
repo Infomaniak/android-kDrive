@@ -918,17 +918,21 @@ class CloudStorageProvider : DocumentsProvider() {
 
             val fileNotFoundException = IllegalStateException("File not found")
 
+            val userDrive = createUserDrive(sourceDocumentId)
             val fileId = getFileIdFromDocumentId(sourceDocumentId)
-            val file = FileController.getFileProxyById(fileId, customRealm = realm) ?: throw fileNotFoundException
+            val file = FileController.getFileProxyByUid(realm, fileId, userDrive.driveId) ?: throw fileNotFoundException
 
             val targetParentFileId = getFileIdFromDocumentId(targetParentDocumentId)
+            val targetParentDriveId = createUserDrive(targetParentDocumentId).driveId
             val targetParentFile =
-                FileController.getFileProxyById(targetParentFileId, customRealm = realm) ?: throw fileNotFoundException
+                FileController.getFileProxyByUid(realm, targetParentFileId, targetParentDriveId) ?: throw fileNotFoundException
 
             val apiResponse = ApiRepository.moveFile(file, targetParentFile)
 
             if (apiResponse.isSuccess()) {
-                realm.executeTransaction { file.deleteFromRealm() }
+                // Update the local entry instead of deleting it: removing the file would break
+                // SAF relationship checks (isChildDocument) until the next listing refresh.
+                moveFileLocally(realm, file, targetParentFile)
 
                 // Refresh both folders: the file left the source and appeared in the target.
                 scheduleRefresh(sourceParentDocumentId)
@@ -939,6 +943,19 @@ class CloudStorageProvider : DocumentsProvider() {
             } else {
                 throw RuntimeException("Move document failed")
             }
+        }
+    }
+
+    private fun moveFileLocally(realm: Realm, file: File, newParent: File) {
+        realm.executeTransaction {
+            if (!file.isValid || !newParent.isValid) return@executeTransaction
+
+            // Detach the file from every previous parent before attaching it to its new one.
+            file.localParent?.toList()?.forEach { parent -> parent.children.remove(file) }
+            file.parentId = newParent.id
+            // The remote path changed: reset it so it is regenerated from the new ancestors.
+            file.path = ""
+            if (!newParent.children.contains(file)) newParent.children.add(file)
         }
     }
 
