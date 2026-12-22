@@ -90,4 +90,9 @@
         <attr name="endText" format="string" />
         <attr name="description" format="string" />
     </declare-styleable>
+
+    <declare-styleable name="LoaderTextView">
+        <attr name="loader_corner" format="dimension" />
+        <attr name="loader_useDarkColor" format="boolean" />
+    </declare-styleable>
 </resources>

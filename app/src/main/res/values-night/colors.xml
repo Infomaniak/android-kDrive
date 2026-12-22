@@ -28,4 +28,8 @@
     <color name="disabledButtonBackgroundColor">@android:color/white</color>
     <color name="myKSuiteChipOnBackground">@color/orca</color>
     <color name="myKSuiteChipOnCardBackground">@color/bat</color>
+
+    <!-- Loader -->
+    <color name="loaderDefault">#666666</color>
+    <color name="loaderDarkerDefault">#777777</color>
 </resources>

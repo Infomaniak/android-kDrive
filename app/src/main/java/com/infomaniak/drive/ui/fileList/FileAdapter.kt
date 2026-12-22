@@ -33,7 +33,7 @@ import androidx.recyclerview.widget.RecyclerView.AdapterDataObserver
 import coil3.ImageLoader
 import coil3.imageLoader
 import com.google.android.material.card.MaterialCardView
-import com.infomaniak.core.legacy.databinding.ItemLoadingBinding
+import com.infomaniak.drive.databinding.ItemLoadingBinding
 import com.infomaniak.core.legacy.views.LoaderAdapter.Companion.VIEW_TYPE_LOADING
 import com.infomaniak.core.ui.view.utils.toPx
 import com.infomaniak.drive.R
