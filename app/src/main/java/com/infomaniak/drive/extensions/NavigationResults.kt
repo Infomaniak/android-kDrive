@@ -36,13 +36,13 @@ internal fun <T> Fragment.setBackNavigationResult(key: String, value: T) {
     }
 }
 
+/** Consumes the pending result before delivery so [onResult] can safely write another result for [key]. */
 internal fun <T> Fragment.getBackNavigationResult(key: String, onResult: (T) -> Unit) {
     val entry = findNavController().currentBackStackEntry
     val observer = LifecycleEventObserver { _, event ->
         if (event == Event.ON_START || event == Event.ON_RESUME) {
             entry?.savedStateHandle?.takeIf { it.contains(key) }?.let { state ->
-                state.get<T>(key)?.let(onResult)
-                state.remove<T>(key)
+                state.remove<T>(key)?.let(onResult)
             }
         }
     }

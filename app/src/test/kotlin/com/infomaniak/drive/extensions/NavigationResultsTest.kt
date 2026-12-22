@@ -59,7 +59,7 @@ class NavigationResultsTest {
 
     @Test
     fun `return writes before pop and delivers once at ON_START`() {
-        assertTrace("pop:true:42", "result:view:42:STARTED:true", "pending:false") {
+        assertTrace("pop:true:42", "result:view:42:STARTED:false", "pending:false") {
             observe()
             returnFromChild(42)
             receiver.lifecycle.currentState = State.STARTED
@@ -70,7 +70,7 @@ class NavigationResultsTest {
 
     @Test
     fun `dialog result waits for receiver ON_RESUME`() {
-        assertTrace("pop:true:42", "pending:true", "result:view:42:RESUMED:true", "pending:false") {
+        assertTrace("pop:true:42", "pending:true", "result:view:42:RESUMED:false", "pending:false") {
             receiver.lifecycle.currentState = State.STARTED
             observe()
             returnFromChild(42)
@@ -81,8 +81,28 @@ class NavigationResultsTest {
     }
 
     @Test
+    fun `callback can leave a new result for the next lifecycle event`() {
+        assertTrace(
+            "pop:true:42",
+            "result:view:42:STARTED:false",
+            "pending:true",
+            "result:view:7:RESUMED:false",
+            "pending:false",
+        ) {
+            observe { value ->
+                if (value == 42) receiver.state[KEY] = 7
+            }
+            returnFromChild(42)
+            receiver.lifecycle.currentState = State.STARTED
+            recordPending()
+            receiver.lifecycle.currentState = State.RESUMED
+            recordPending()
+        }
+    }
+
+    @Test
     fun `registration on a resumed entry delivers immediately even before view starts`() {
-        assertTrace("result:view:7:RESUMED:true", "pending:false") {
+        assertTrace("result:view:7:RESUMED:false", "pending:false") {
             receiver.lifecycle.currentState = State.RESUMED
             receiver.state[KEY] = 7
             observe()
@@ -92,7 +112,7 @@ class NavigationResultsTest {
 
     @Test
     fun `view destruction removes observation and recreated view receives pending result`() {
-        assertTrace("observers:0", "pending:true", "result:new:7:STARTED:true", "pending:false") {
+        assertTrace("observers:0", "pending:true", "result:new:7:STARTED:false", "pending:false") {
             observe("old")
             view.lifecycle.currentState = State.DESTROYED
             trace += "observers:${receiver.lifecycle.observerCount}"
@@ -143,12 +163,12 @@ class NavigationResultsTest {
         assertTrace(
             "observers:1",
             "pop:true:42",
-            "result:view:42:RESUMED:true",
+            "result:view:42:RESUMED:false",
             "pending:false",
             "observers:1",
             "observers:0",
             "observers:1",
-            "result:new:7:RESUMED:true",
+            "result:new:7:RESUMED:false",
             "pending:false",
         ) {
             // FileListFragment#sortFiles() registers the observer on every view creation.
@@ -201,10 +221,11 @@ class NavigationResultsTest {
             }
         }
 
-        fun observe(name: String = "view") {
+        fun observe(name: String = "view", onResult: (Int) -> Unit = {}) {
             val observed = current
             fragment.getBackNavigationResult(KEY) { value: Int ->
                 trace += "result:$name:$value:${observed.lifecycle.currentState}:${observed.state.contains(KEY)}"
+                onResult(value)
             }
         }
 
