@@ -1000,8 +1000,11 @@ class CloudStorageProvider : DocumentsProvider() {
         realm.executeTransaction {
             if (!file.isValid || !newParent.isValid) return@executeTransaction
 
-            // Detach the file from every previous parent before attaching it to its new one.
-            file.localParent?.toList()?.forEach { parent -> parent.children.remove(file) }
+            // Detach only the previous filesystem parent: other backlinks are virtual
+            // collections (Favorites, My Shares) whose membership is stored in children but
+            // does not change with a filesystem move.
+            file.localParent?.toList()?.firstOrNull { it.id == file.parentId && it.driveId == file.driveId }
+                ?.let { previousParent -> previousParent.children.remove(file) }
             val oldPath = file.path
             file.parentId = newParent.id
             // The remote path changed: reset it so it is regenerated from the new ancestors.
