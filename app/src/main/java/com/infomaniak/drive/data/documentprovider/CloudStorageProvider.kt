@@ -58,6 +58,7 @@ import com.infomaniak.drive.data.cache.FolderFilesProvider
 import com.infomaniak.drive.data.models.File
 import com.infomaniak.drive.data.models.UploadFile
 import com.infomaniak.drive.data.models.UserDrive
+import com.infomaniak.drive.data.models.file.SpecialFolder.SharedWithMe
 import com.infomaniak.drive.utils.AccountUtils
 import com.infomaniak.drive.utils.CacheFileLocks
 import com.infomaniak.drive.utils.DownloadOfflineFileManager
@@ -453,22 +454,25 @@ class CloudStorageProvider : DocumentsProvider() {
                     slotCursor.job.complete()
                 }
                 isSharedWithMeFolder -> slotCursor.launchListing(synchronous) {
-                    FileController.getRealmInstance(userDrive).use { realm ->
-                        // This container has no drive: anchor the listing on a synthetic shared
-                        // root, otherwise the first load asks the API for drive -1's root and
-                        // discards the successful shared-with-me response (like the
-                        // SharedWithMe app screen's loadSharedWithMeFiles does).
-                        createSharedWithMeRootIfMissing(realm)
-                        FolderFilesProvider.getCloudStorageFiles(
-                            realm = realm,
+                    // The realm must belong to the user of the document id: the listing uses
+                    // that same account, not the currently selected one.
+                    val sharedWithMeUserDrive = UserDrive(userId, driveId, sharedWithMe = true)
+                    // This container has no drive: anchor the listing on the dedicated
+                    // shared-with-me root (SharedWithMe.id), like the SharedWithMe app screen's
+                    // loadSharedWithMeFiles does. A bare id=1 anchor would collide with a real
+                    // drive root cached in this multi-drive realm and re-parent shared entries
+                    // onto it, corrupting the cached relationships.
+                    FileController.createSharedWithMeFolderIfNeeded(sharedWithMeUserDrive)
+                    FolderFilesProvider.loadSharedWithMeFiles(
+                        FolderFilesProvider.FolderFilesProviderArgs(
                             folderId = Utils.ROOT_ID,
-                            // The realm above belongs to the user of the document id: the listing
-                            // must use that same account, not the currently selected one.
-                            userDrive = UserDrive(userId, driveId, sharedWithMe = true),
-                            sortType = sortType,
-                            transaction = slotCursor.addFiles(parentDocumentId, isSharedWithMeFolder = true)
+                            order = sortType,
+                            userDrive = sharedWithMeUserDrive,
                         )
-                    }
+                    )
+                    slotCursor.addFiles(parentDocumentId, isSharedWithMeFolder = true)(
+                        FileController.getFilesFromCache(SharedWithMe.id, sharedWithMeUserDrive, sortType)
+                    )
                 }
                 isMySharesDrive -> {
                     slotCursor.addRootDrives(userId, MY_SHARES_FOLDER_ID)
@@ -552,20 +556,6 @@ class CloudStorageProvider : DocumentsProvider() {
             }
 
             return@use isAncestorOf()
-        }
-    }
-
-    /**
-     * Creates the root row the shared-with-me listing anchors children on, when the shared
-     * realm has no cached root yet. Scoped to bare existence checks: drive ids are meaningless
-     * for this drive-less container and the shared-with-me response supplies the real entries.
-     */
-    private fun createSharedWithMeRootIfMissing(realm: Realm) {
-        if (FileController.getFileById(realm, Utils.ROOT_ID) != null) return
-        runCatching {
-            realm.executeTransaction {
-                realm.copyToRealm(File(id = Utils.ROOT_ID, name = "/").apply { type = File.Type.DIRECTORY.value })
-            }
         }
     }
 
@@ -1521,8 +1511,8 @@ class CloudStorageProvider : DocumentsProvider() {
         when {
             listingContext.isRegularFolder -> requireListingIsComplete(listingContext.fileFolderId, listingContext.userDrive)
             listingContext.isSharedWithMeFolder -> requireListingIsComplete(
-                Utils.ROOT_ID,
-                UserDrive(AccountUtils.currentUserId, AccountUtils.currentDriveId, sharedWithMe = true),
+                SharedWithMe.id,
+                UserDrive(listingContext.userId, listingContext.driveId, sharedWithMe = true),
                 failIfMissing = false,
             )
             listingContext.isMySharesRoot && !listingCursor.isListingComplete ->
