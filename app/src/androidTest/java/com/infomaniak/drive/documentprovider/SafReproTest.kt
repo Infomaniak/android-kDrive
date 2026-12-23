@@ -179,6 +179,7 @@ class SafReproTest {
                 }
             } catch (e: Exception) {
                 reportLine("[$label] ONE-SHOT uri=$uri THREW ${e::class.java.name}: ${e.message}")
+                e.stackTrace.take(14).forEach { reportLine("[$label]   at $it") }
                 QueryResult(-1, null, emptyList(), emptyList(), null, "${e::class.java.name}: ${e.message}", SystemClock.elapsedRealtime() - t0)
             }
         }
