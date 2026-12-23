@@ -610,16 +610,27 @@ class CloudStorageProvider : DocumentsProvider() {
         val userId = getUserId(parentDocumentId)
         val userDrive = UserDrive(userId.toInt(), driveId, comeFromSharedWithMe(parentDocumentId))
 
-        cursor.launchListing(synchronous) {
-            FileController.cloudStorageSearch(userDrive, query, onResponse = { files ->
-                cursor.job.ensureActive()
-                files.forEach { file ->
-                    cursor.addFile(file, createFileDocumentId(parentDocumentId, file.id))
+        try {
+            cursor.launchListing(synchronous) {
+                FileController.cloudStorageSearch(userDrive, query, onResponse = { files ->
                     cursor.job.ensureActive()
-                }
-                // Notify even for an empty result set so that observing clients are always updated.
-                context?.contentResolver?.notifyChange(uri, null)
-            })
+                    files.forEach { file ->
+                        cursor.addFile(file, createFileDocumentId(parentDocumentId, file.id))
+                        cursor.job.ensureActive()
+                    }
+                    // Notify even for an empty result set so that observing clients are always updated.
+                    context?.contentResolver?.notifyChange(uri, null)
+                })
+            }
+        } catch (exception: IllegalStateException) {
+            // The search failed after its state was cached: drop it, when it still belongs to
+            // this cursor, so a retry reruns the search instead of restoring the failed,
+            // partial cursor as complete.
+            if (oldSearchCursor === cursor) {
+                oldSearchUri = null
+                oldSearchCursor = null
+            }
+            throw exception
         }
 
         cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to !synchronous)
