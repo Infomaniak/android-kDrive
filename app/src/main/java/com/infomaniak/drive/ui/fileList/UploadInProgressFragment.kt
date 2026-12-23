@@ -40,6 +40,7 @@ import com.infomaniak.drive.data.models.UserDrive
 import com.infomaniak.drive.data.services.UploadWorker
 import com.infomaniak.drive.data.services.UploadWorker.Companion.trackUploadWorkerProgress
 import com.infomaniak.drive.data.services.UploadWorker.Companion.trackUploadWorkerSucceeded
+import com.infomaniak.drive.ui.fileList.UploadInProgressViewModel.PendingFiles
 import com.infomaniak.drive.utils.AccountUtils
 import com.infomaniak.drive.utils.SyncUtils.syncImmediately
 import com.infomaniak.drive.utils.Utils
@@ -326,25 +327,26 @@ class UploadInProgressFragment : FileListFragment() {
             pendingFilesJob?.cancel()
             pendingFilesJob = viewLifecycleOwner.lifecycleScope.launch {
                 viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                    uploadInProgressViewModel.getPendingFiles(folderId).collect { pendingFiles ->
-                        val files = pendingFiles.files
-                        val areAllUploadsDone =
-                            pendingFiles.uploadFiles.isEmpty() && pendingUploadFiles.isNotEmpty() && !isCancellingUploads
-                        pendingUploadFiles = pendingFiles.uploadFiles
-
-                        keepCurrentProgress(files)
-                        fileAdapter.setFiles(files)
-                        fileAdapter.isComplete = true
-                        showLoadingTimer.cancel()
-                        swipeRefreshLayout.isRefreshing = false
-                        noFilesLayout.toggleVisibility(files.isEmpty())
-
-                        if (areAllUploadsDone && !isLeavingScreen) {
-                            activity?.showSnackbar(R.string.allUploadFinishedTitle)
-                            popBackStack()
-                        }
-                    }
+                    uploadInProgressViewModel.getPendingFiles(folderId).collect(::displayPendingFiles)
                 }
+            }
+        }
+
+        private fun displayPendingFiles(pendingFiles: PendingFiles) = with(binding) {
+            val files = pendingFiles.files
+            val areAllUploadsDone = pendingFiles.uploadFiles.isEmpty() && pendingUploadFiles.isNotEmpty() && !isCancellingUploads
+            pendingUploadFiles = pendingFiles.uploadFiles
+
+            keepCurrentProgress(files)
+            fileAdapter.setFiles(files)
+            fileAdapter.isComplete = true
+            showLoadingTimer.cancel()
+            swipeRefreshLayout.isRefreshing = false
+            noFilesLayout.toggleVisibility(files.isEmpty())
+
+            if (areAllUploadsDone && !isLeavingScreen) {
+                activity?.showSnackbar(R.string.allUploadFinishedTitle)
+                popBackStack()
             }
         }
 
