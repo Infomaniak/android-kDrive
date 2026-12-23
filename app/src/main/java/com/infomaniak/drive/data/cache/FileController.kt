@@ -681,7 +681,14 @@ object FileController {
                 .where(File::class.java)
                 .equalTo(File::id.name, folderId)
                 .findFirst()?.children?.where()?.getSortQueryByOrder(order)?.findAll()?.let { children ->
-                    ArrayList(currentRealm.copyFromRealm(children, 0))
+                    val files = ArrayList(currentRealm.copyFromRealm(children, 0))
+                    // Depth 0 does not follow links, and File.rights is an embedded object:
+                    // restore each row's rights so writable shared folders keep
+                    // hasCreationRight() (SAF rows need it for FLAG_DIR_SUPPORTS_CREATE).
+                    children.zip(files).forEach { (managed, copy) ->
+                        copy.rights = managed.rights?.let { currentRealm.copyFromRealm(it, 0) }
+                    }
+                    files
                 }
         } ?: ArrayList()
     }
