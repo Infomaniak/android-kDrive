@@ -146,6 +146,21 @@ object FileController {
         }
     }
 
+    /**
+     * Same as [generateAndSavePath] but works on the supplied uid-selected [file] instead of
+     * reselecting it by bare id, which is ambiguous in realms holding files from several drives.
+     * The generated path is saved on [file] directly, keeping the row uid-scoped.
+     */
+    fun generateAndSavePath(realm: Realm, file: File, userDrive: UserDrive): String {
+        return file.path.ifEmpty {
+            val generatedPath = generatePath(file, userDrive)
+            if (generatedPath.isNotBlank() && file.isValid) {
+                realm.executeTransaction { if (file.isValid) file.path = generatedPath }
+            }
+            generatedPath
+        }
+    }
+
     fun generateAndSavePath(fileId: Int, userDrive: UserDrive): String {
         return getRealmInstance(userDrive).use { realm ->
             getFileById(realm, fileId)?.let { file ->
