@@ -222,25 +222,103 @@ class CloudStorageProvider : DocumentsProvider() {
 
         // Parsed before the slot handling: deciding what a synchronous caller gets from an
         // in-flight slot depends on the kind of folder being listed.
+        val listingContext = parseFolderListingContext(parentDocumentId, sortOrder)
+
+        val slot = notificationUri?.let { getChildDocumentSlot(it) }
+        val servedCursor = existingChildDocumentSlotCursor(
+            slot = slot,
+            notificationUri = notificationUri,
+            slotCursor = slotCursor,
+            cursor = cursor,
+            synchronous = synchronous,
+            listingContext = listingContext,
+            parentDocumentId = parentDocumentId,
+        )
+        if (servedCursor != null) return servedCursor
+
+        try {
+            startChildDocumentListing(slotCursor, listingContext, synchronous, parentDocumentId)
+
+            // A synchronous client reads the returned cursor once: a partial listing would look
+            // like an empty or truncated folder forever. Fail explicitly instead.
+            // Chrome OS keeps its historical tolerance for partially cached listings.
+            if (synchronous && !isChromeOs && listingContext.isRegularFolder) {
+                requireListingIsComplete(listingContext.fileFolderId, listingContext.userDrive)
+            }
+        } catch (exception: IllegalStateException) {
+            // Do not leave a failed listing behind: the next query must rebuild it.
+            notificationUri?.let { removeChildDocumentSlot(it) }
+            throw exception
+        }
+
+        // Never expose the slot's own cursor to clients: a shared cursor cannot be iterated
+        // concurrently by the listing job, other queries' restore copies and the client without
+        // corrupting its position. Serve a snapshot projected on the requested columns instead,
+        // and invalidate the slot when the client closes it, like the previously returned live
+        // cursor did on disconnect, so the next listing starts fresh instead of serving stale rows.
+        cursor.restore(slotCursor)
+        cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to !synchronous)
+        notificationUri?.let { cursor.setNotificationUri(context?.contentResolver, it) }
+        cursor.onClosed = { slotCursor.close() }
+        return cursor
+    }
+
+    private data class FolderListingContext(
+        val fileFolderId: Int,
+        val isRootFolder: Boolean,
+        val isSharedWithMeFolder: Boolean,
+        val isMySharesDrive: Boolean,
+        val isMySharesRoot: Boolean,
+        val isRegularFolder: Boolean,
+        val userId: Int,
+        val driveId: Int,
+        val sortType: File.SortType,
+        val userDrive: UserDrive,
+    )
+
+    private fun parseFolderListingContext(parentDocumentId: String, sortOrder: String?): FolderListingContext {
         val fileFolderId = getFileIdFromDocumentId(parentDocumentId)
         val isRootFolder = parentDocumentId == getUserId(parentDocumentId)
         val isSharedWithMeFolder = fileFolderId == SHARED_WITHME_FOLDER_ID
         val isMySharesDrive = fileFolderId == MY_SHARES_FOLDER_ID
-
         val userId = getUserId(parentDocumentId).toInt()
         val driveId = getDriveFromDocId(parentDocumentId).id
         val sortType = getSortType(sortOrder)
-
         val userDrive = UserDrive(userId, driveId, sharedWithMe = parentDocumentId.contains("$SHARED_WITHME_FOLDER_ID"))
-
         val isMySharesRoot = isSharedUri(parentDocumentId)
                 && fileFolderId == Utils.ROOT_ID
                 && parentDocumentId.contains("$MY_SHARES_FOLDER_ID")
-
         val isRegularFolder = !isRootFolder && !isSharedWithMeFolder && !isMySharesDrive && !isMySharesRoot
 
-        val slot = notificationUri?.let { getChildDocumentSlot(it) }
-        when {
+        return FolderListingContext(
+            fileFolderId = fileFolderId,
+            isRootFolder = isRootFolder,
+            isSharedWithMeFolder = isSharedWithMeFolder,
+            isMySharesDrive = isMySharesDrive,
+            isMySharesRoot = isMySharesRoot,
+            isRegularFolder = isRegularFolder,
+            userId = userId,
+            driveId = driveId,
+            sortType = sortType,
+            userDrive = userDrive,
+        )
+    }
+
+    /**
+     * Serves an already registered slot for [parentDocumentId]: returns the cursor to answer the
+     * caller with, or null when no usable slot exists and a fresh listing must be started (a new
+     * slot cursor is then registered under [notificationUri] for that listing).
+     */
+    private fun existingChildDocumentSlotCursor(
+        slot: DocumentCursor?,
+        notificationUri: Uri?,
+        slotCursor: DocumentCursor,
+        cursor: DocumentCursor,
+        synchronous: Boolean,
+        listingContext: FolderListingContext,
+        parentDocumentId: String,
+    ): Cursor? {
+        return when {
             slot == null || slot.isClosed -> {
                 if (notificationUri != null) {
                     removeChildDocumentSlot(notificationUri)
@@ -251,52 +329,76 @@ class CloudStorageProvider : DocumentsProvider() {
                     // for empty results.
                     slotCursor.job.invokeOnCompletion { notifyChildDocumentsChanged(parentDocumentId) }
                 }
+                null
             }
-            slot.job.isActive -> {
-                if (synchronous) {
-                    // A synchronous client must not walk away from an in-flight listing with an
-                    // empty folder: it waits for the running listing to finish, then serves its
-                    // rows or fails explicitly.
-                    SentryLog.i(TAG, "Synchronous query waiting for an in-flight listing")
-                    try {
-                        runBlocking {
-                            withTimeoutOrNull(SYNC_LISTING_TIMEOUT_SECONDS * 1000L) { slot.job.join() }
-                                ?: throwCloudListingFailed("listing still in progress after $SYNC_LISTING_TIMEOUT_SECONDS seconds")
-                        }
-                    } catch (exception: IllegalStateException) {
-                        // The failed slot would never complete: drop it so the next query rebuilds it.
-                        notificationUri?.let { removeChildDocumentSlot(it) }
-                        throw exception
-                    }
-
-                    // The waited listing may be an asynchronous one (DocumentsUI's listing of this
-                    // folder): a partial result cannot be served as complete to a sync client.
-                    if (!isChromeOs && isRegularFolder) requireListingIsComplete(fileFolderId, userDrive)
-
-                    SentryLog.i(TAG, "Restore cursor of the waited listing")
-                    cursor.restore(slot)
-                    cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to false)
-                    notificationUri?.let { cursor.setNotificationUri(context?.contentResolver, it) }
-                    return cursor
-                }
-
-                // A listing is still filling this folder's slot: its progress is unknown, so never
-                // answer "complete" with an empty cursor, serve the progressive empty cursor.
-                SentryLog.i(TAG, "Query on a still loading slot")
-                cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to true)
-                notificationUri?.let { cursor.setNotificationUri(context?.contentResolver, it) }
-                return cursor
-            }
+            slot.job.isActive -> inFlightChildDocumentSlotCursor(
+                slot = slot,
+                notificationUri = notificationUri,
+                cursor = cursor,
+                synchronous = synchronous,
+                listingContext = listingContext,
+            )
             else -> {
                 SentryLog.i(TAG, "Restore old cursor")
                 cursor.restore(slot)
                 cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to false)
                 notificationUri?.let { cursor.setNotificationUri(context?.contentResolver, it) }
-                return cursor
+                cursor
             }
         }
+    }
 
-        try {
+    private fun inFlightChildDocumentSlotCursor(
+        slot: DocumentCursor,
+        notificationUri: Uri?,
+        cursor: DocumentCursor,
+        synchronous: Boolean,
+        listingContext: FolderListingContext,
+    ): Cursor {
+        if (synchronous) {
+            // A synchronous client must not walk away from an in-flight listing with an
+            // empty folder: it waits for the running listing to finish, then serves its
+            // rows or fails explicitly.
+            SentryLog.i(TAG, "Synchronous query waiting for an in-flight listing")
+            try {
+                runBlocking {
+                    withTimeoutOrNull(SYNC_LISTING_TIMEOUT_SECONDS * 1000L) { slot.job.join() }
+                        ?: throwCloudListingFailed("listing still in progress after $SYNC_LISTING_TIMEOUT_SECONDS seconds")
+                }
+            } catch (exception: IllegalStateException) {
+                // The failed slot would never complete: drop it so the next query rebuilds it.
+                notificationUri?.let { removeChildDocumentSlot(it) }
+                throw exception
+            }
+
+            // The waited listing may be an asynchronous one (DocumentsUI's listing of this
+            // folder): a partial result cannot be served as complete to a sync client.
+            if (!isChromeOs && listingContext.isRegularFolder) {
+                requireListingIsComplete(listingContext.fileFolderId, listingContext.userDrive)
+            }
+
+            SentryLog.i(TAG, "Restore cursor of the waited listing")
+            cursor.restore(slot)
+            cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to false)
+            notificationUri?.let { cursor.setNotificationUri(context?.contentResolver, it) }
+            return cursor
+        }
+
+        // A listing is still filling this folder's slot: its progress is unknown, so never
+        // answer "complete" with an empty cursor, serve the progressive empty cursor.
+        SentryLog.i(TAG, "Query on a still loading slot")
+        cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to true)
+        notificationUri?.let { cursor.setNotificationUri(context?.contentResolver, it) }
+        return cursor
+    }
+
+    private fun startChildDocumentListing(
+        slotCursor: DocumentCursor,
+        listingContext: FolderListingContext,
+        synchronous: Boolean,
+        parentDocumentId: String,
+    ) {
+        with(listingContext) {
             when {
                 isRootFolder -> {
                     slotCursor.addRootDrives(userId, isRootFolder = true)
@@ -345,27 +447,7 @@ class CloudStorageProvider : DocumentsProvider() {
                     }
                 }
             }
-
-            // A synchronous client reads the returned cursor once: a partial listing would look
-            // like an empty or truncated folder forever. Fail explicitly instead.
-            // Chrome OS keeps its historical tolerance for partially cached listings.
-            if (synchronous && !isChromeOs && isRegularFolder) requireListingIsComplete(fileFolderId, userDrive)
-        } catch (exception: IllegalStateException) {
-            // Do not leave a failed listing behind: the next query must rebuild it.
-            notificationUri?.let { removeChildDocumentSlot(it) }
-            throw exception
         }
-
-        // Never expose the slot's own cursor to clients: a shared cursor cannot be iterated
-        // concurrently by the listing job, other queries' restore copies and the client without
-        // corrupting its position. Serve a snapshot projected on the requested columns instead,
-        // and invalidate the slot when the client closes it, like the previously returned live
-        // cursor did on disconnect, so the next listing starts fresh instead of serving stale rows.
-        cursor.restore(slotCursor)
-        cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to !synchronous)
-        notificationUri?.let { cursor.setNotificationUri(context?.contentResolver, it) }
-        cursor.onClosed = { slotCursor.close() }
-        return cursor
     }
 
     override fun isChildDocument(parentDocumentId: String, documentId: String): Boolean {
