@@ -215,6 +215,10 @@ class CloudStorageProvider : DocumentsProvider() {
             needRefresh = false
         }
 
+        // Whatever the slot state (fresh, still loading or already completed), this client is now
+        // looking at this folder: searches and default mutation refreshes must always target it.
+        currentParentDocumentId = parentDocumentId
+
         val slot = notificationUri?.let { getChildDocumentSlot(it) }
         when {
             slot == null || slot.isClosed -> {
@@ -222,7 +226,6 @@ class CloudStorageProvider : DocumentsProvider() {
                     removeChildDocumentSlot(notificationUri)
                     setChildDocumentSlot(notificationUri, slotCursor)
                 }
-                currentParentDocumentId = parentDocumentId
             }
             slot.job.isActive -> {
                 // A listing is still filling this folder's slot: its progress is unknown, so never
@@ -821,7 +824,9 @@ class CloudStorageProvider : DocumentsProvider() {
     private fun scheduleRefresh(sourceParentDocumentId: String? = currentParentDocumentId) {
         sourceParentDocumentId?.let {
             needRefresh = true
-            context?.contentResolver?.notifyChange(DocumentCursor.createUri(context, it), null)
+            // Mutation refreshes must reach every cursor shape a client may observe: cursors now
+            // observe tree-rooted children URIs, not only the plain one notified before.
+            notifyChildDocumentsChanged(it)
         }
     }
 
