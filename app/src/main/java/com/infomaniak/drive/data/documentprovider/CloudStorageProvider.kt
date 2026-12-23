@@ -1273,19 +1273,30 @@ class CloudStorageProvider : DocumentsProvider() {
         val ancestorPrefix = parentDocumentId.substringBeforeLast(SEPARATOR)
 
         return FileController.getRealmInstance(userDrive).use { realm ->
+            // The shared-with-me Realm holds files from every connected drive, where plain id
+            // lookups collide: resolve the starting file by its {fileId}_{driveId} uid, then
+            // walk the persisted parent links, which reference the right objects unlike an id
+            // lookup repeated at every level.
+            val start = realm.where(File::class.java)
+                .equalTo(File::uid.name, "${fileId}_${drive.id}")
+                .findFirst()
+                ?: FileController.getFileProxyById(fileId, customRealm = realm)
+                ?: return@use emptyList()
+
             buildList {
-                var currentId: Int? = fileId
+                var ancestor: File? = start.localParent?.firstOrNull { it.id > 0 }
                 var depth = 0
-                while (currentId != null && currentId != Utils.ROOT_ID && depth < MAX_ANCESTOR_NOTIFICATION_DEPTH) {
-                    val ancestor = FileController.getParentFileProxy(currentId, userDrive, realm) ?: break
-                    currentId = ancestor.id
-                    depth++
+                while (ancestor != null && depth < MAX_ANCESTOR_NOTIFICATION_DEPTH) {
+                    val node = ancestor
                     add(
                         DocumentsContract.buildChildDocumentsUriUsingTree(
-                            DocumentsContract.buildTreeDocumentUri(authority, ancestorPrefix + SEPARATOR + currentId),
+                            DocumentsContract.buildTreeDocumentUri(authority, ancestorPrefix + SEPARATOR + node.id),
                             parentDocumentId,
                         )
                     )
+                    if (node.id == Utils.ROOT_ID) break
+                    ancestor = node.localParent?.firstOrNull { it.id > 0 }
+                    depth++
                 }
             }
         }
