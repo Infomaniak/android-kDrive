@@ -234,7 +234,9 @@ open class File(
     }
 
     fun getRemotePath(userDrive: UserDrive = UserDrive()): String {
-        return if (path.isBlank() && id != ROOT_ID) FileController.generateAndSavePath(id, userDrive) else path
+        // The row knows its own drive: the uid-scoped lookup stays unambiguous in realms
+        // holding files from several drives, where a bare-id reselection could collide.
+        return if (path.isBlank() && id != ROOT_ID) FileController.generateAndSavePath(id, driveId, userDrive) else path
     }
 
     fun getFileExtension(): String? {
