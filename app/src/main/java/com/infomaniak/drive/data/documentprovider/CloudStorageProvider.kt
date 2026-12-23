@@ -1024,11 +1024,13 @@ class CloudStorageProvider : DocumentsProvider() {
             // stays as a safety net for descendants that are not reachable through cached
             // children links.
             blankSubtreePaths(file, mutableSetOf(file.uid))
-            if (oldPath.isNotBlank()) {
+            // The sweep must stay scoped to directory descendants and include the trailing
+            // separator: /A2/... shares a prefix with /A but is not inside the moved subtree,
+            // and a moved file has no subtree at all.
+            if (oldPath.isNotBlank() && file.isFolder()) {
                 realm.where(File::class.java)
                     .equalTo(File::driveId.name, file.driveId)
-                    .beginsWith(File::path.name, oldPath)
-                    .notEqualTo(File::uid.name, file.uid)
+                    .beginsWith(File::path.name, "$oldPath/")
                     .findAll()
                     .forEach { descendant -> descendant.path = "" }
             }
