@@ -1263,12 +1263,28 @@ class CloudStorageProvider : DocumentsProvider() {
     /**
      * A synchronous client receives the cursor once: the listing must be complete, never partial
      * (which would look like an empty or truncated folder forever). Fails explicitly otherwise.
+     *
+     * [failIfMissing] must be false for containers that are only persisted once something was
+     * actually listed under them (like the Shared with me root): a missing entry there proves
+     * nothing was listed yet, not that the listing failed.
      */
-    private fun requireListingIsComplete(fileFolderId: Int, userDrive: UserDrive) {
-        val isComplete = FileController.getRealmInstance(userDrive).use { realm ->
-            FileController.getFileProxyById(fileFolderId, customRealm = realm)?.isComplete == true
+    private fun requireListingIsComplete(fileFolderId: Int, userDrive: UserDrive, failIfMissing: Boolean = true) {
+        val folder = FileController.getRealmInstance(userDrive).use { realm ->
+            if (userDrive.sharedWithMe) {
+                // The shared-with-me Realm holds files from every connected drive, where plain
+                // id lookups can collide: match the {fileId}_{driveId} uid, which is the Realm
+                // primary key. Fall back to the id lookup for entries that never got a uid.
+                realm.where(File::class.java)
+                    .equalTo(File::uid.name, "${fileFolderId}_${userDrive.driveId}")
+                    .findFirst()
+                    ?: FileController.getFileProxyById(fileFolderId, customRealm = realm)
+            } else {
+                FileController.getFileProxyById(fileFolderId, customRealm = realm)
+            }
         }
-        if (!isComplete) throwCloudListingFailed("listing of folder $fileFolderId is incomplete")
+        if (folder?.isComplete != true && (failIfMissing || folder != null)) {
+            throwCloudListingFailed("listing of folder $fileFolderId is incomplete")
+        }
     }
 
     private data class DriveDocument(val name: String, val id: Int)
