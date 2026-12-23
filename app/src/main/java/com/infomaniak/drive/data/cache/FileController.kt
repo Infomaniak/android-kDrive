@@ -146,21 +146,6 @@ object FileController {
         }
     }
 
-    /**
-     * Same as [generateAndSavePath] but works on the supplied uid-selected [file] instead of
-     * reselecting it by bare id, which is ambiguous in realms holding files from several drives.
-     * The generated path is saved on [file] directly, keeping the row uid-scoped.
-     */
-    fun generateAndSavePath(realm: Realm, file: File, userDrive: UserDrive): String {
-        return file.path.ifEmpty {
-            val generatedPath = generatePath(file, userDrive)
-            if (generatedPath.isNotBlank() && file.isValid) {
-                realm.executeTransaction { if (file.isValid) file.path = generatedPath }
-            }
-            generatedPath
-        }
-    }
-
     fun generateAndSavePath(fileId: Int, driveId: Int, userDrive: UserDrive): String {
         return getRealmInstance(userDrive).use { realm ->
             getFileProxyByUid(realm, fileId, driveId)?.let { file ->
@@ -191,7 +176,7 @@ object FileController {
         // Only trust a parent that actually owns the row: matching by id alone is ambiguous in
         // multi-drive realms (ids collide across drives) and virtual collections also link rows
         // through children without being filesystem ancestors. When no such parent resolves,
-        // refuse to invent a path ("" fallback) rather than guessing an unrelated ancestry.
+        // refuse to invent a path ("") rather than guessing an unrelated ancestry.
         val folder = file.localParent?.createSnapshot()?.firstOrNull {
             it.id > 0 && it.id == file.parentId && it.driveId == file.driveId
         }
