@@ -830,8 +830,10 @@ class CloudStorageProvider : DocumentsProvider() {
                 // would throw even though the remote deletion succeeded.
                 val parentDocumentId = mutatedParentDocumentId(documentId, file) ?: currentParentDocumentId
 
-                // Delete
-                val apiResponse = FileController.deleteFile(file, realm, context = context)
+                // Delete. Pass this document's user drive: without it deleteFileAndChildrenRec
+                // falls back to bare-id cache lookups in the current account's realm, where
+                // colliding ids in the shared-with-me cache can delete the wrong drive's row.
+                val apiResponse = FileController.deleteFile(file, realm, userDrive = userDrive, context = context)
 
                 if (apiResponse.isSuccess()) {
 
