@@ -356,20 +356,15 @@ class CloudStorageProvider : DocumentsProvider() {
             throw exception
         }
 
-        slotCursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to !synchronous)
-
-        // The slot cursor is canonical (default projection) so it can serve any later requery.
-        // When the client asked for a different projection, the returned cursor must expose the
-        // requested columns in the requested order: serve a projected snapshot of the slot rows.
-        val useCanonicalCursor = projection == null || projection.contentEquals(DEFAULT_DOCUMENT_PROJECTION)
-        if (useCanonicalCursor) {
-            notificationUri?.let { slotCursor.setNotificationUri(context?.contentResolver, it) }
-            return slotCursor
-        }
-
+        // Never expose the slot's own cursor to clients: a shared cursor cannot be iterated
+        // concurrently by the listing job, other queries' restore copies and the client without
+        // corrupting its position. Serve a snapshot projected on the requested columns instead,
+        // and invalidate the slot when the client closes it, like the previously returned live
+        // cursor did on disconnect, so the next listing starts fresh instead of serving stale rows.
         cursor.restore(slotCursor)
         cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to !synchronous)
         notificationUri?.let { cursor.setNotificationUri(context?.contentResolver, it) }
+        cursor.onClosed = { slotCursor.close() }
         return cursor
     }
 
@@ -414,13 +409,16 @@ class CloudStorageProvider : DocumentsProvider() {
         isSharedWithMeFolder: Boolean = false,
     ): (files: ArrayList<File>) -> Unit = { files ->
         job.ensureActive()
-        files.forEach { file ->
-            val sharedWithMePath = StringBuilder(SHARED_WITHME_FOLDER_ID.toString())
-                .append(SEPARATOR)
-                .append("${file.name}$DRIVE_SEPARATOR${file.driveId}")
-            val drivePath = if (isSharedWithMeFolder) sharedWithMePath.toString() else null
-            this.addFile(file, createFileDocumentId(parentDocumentId, file.id, parent = drivePath))
-            job.ensureActive()
+        // Row writes must not interleave with a concurrent restore() copy of this cursor.
+        synchronized(this) {
+            files.forEach { file ->
+                val sharedWithMePath = StringBuilder(SHARED_WITHME_FOLDER_ID.toString())
+                    .append(SEPARATOR)
+                    .append("${file.name}$DRIVE_SEPARATOR${file.driveId}")
+                val drivePath = if (isSharedWithMeFolder) sharedWithMePath.toString() else null
+                this.addFile(file, createFileDocumentId(parentDocumentId, file.id, parent = drivePath))
+                job.ensureActive()
+            }
         }
         notifyChildDocumentsChanged(parentDocumentId)
     }
@@ -987,13 +985,17 @@ class CloudStorageProvider : DocumentsProvider() {
      */
     private fun DocumentCursor.restore(cursor: DocumentCursor) {
         var position = 0
-        while (cursor.moveToPosition(position)) {
-            newRow().apply {
-                SafCursorProjector.projectRow(cursor, columnNames.toList()).forEach { value ->
-                    add(value)
+        // The slot cursor is written by the listing job and copied by concurrent queries: both
+        // iterate it, so serialize them on the source cursor's monitor.
+        synchronized(cursor) {
+            while (cursor.moveToPosition(position)) {
+                newRow().apply {
+                    SafCursorProjector.projectRow(cursor, columnNames.toList()).forEach { value ->
+                        add(value)
+                    }
                 }
+                position++
             }
-            position++
         }
         job = cursor.job
     }

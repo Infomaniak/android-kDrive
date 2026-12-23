@@ -34,6 +34,10 @@ class DocumentCursor(
 
     var job: CompletableJob = Job()
 
+    /** Invoked once when the cursor is closed; cleared first so a double close only fires it once. */
+    @Volatile
+    var onClosed: (() -> Unit)? = null
+
     override fun getExtras(): Bundle {
         return _extras
     }
@@ -43,8 +47,11 @@ class DocumentCursor(
     }
 
     override fun close() {
+        val handler = onClosed
+        onClosed = null
         super.close()
         if (isAutoCloseableJob) cancelJob()
+        handler?.invoke()
     }
 
     fun cancelJob() {
