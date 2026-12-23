@@ -1298,8 +1298,9 @@ class CloudStorageProvider : DocumentsProvider() {
      * nothing was listed yet, not that the listing failed.
      */
     private fun requireListingIsComplete(fileFolderId: Int, userDrive: UserDrive, failIfMissing: Boolean = true) {
-        val folder = FileController.getRealmInstance(userDrive).use { realm ->
-            if (userDrive.sharedWithMe) {
+        var folderPresent = false
+        val isComplete = FileController.getRealmInstance(userDrive).use { realm ->
+            val folder = if (userDrive.sharedWithMe) {
                 // The shared-with-me Realm holds files from every connected drive, where plain
                 // id lookups can collide: match the {fileId}_{driveId} uid, which is the Realm
                 // primary key. Fall back to the id lookup for entries that never got a uid.
@@ -1310,8 +1311,11 @@ class CloudStorageProvider : DocumentsProvider() {
             } else {
                 FileController.getFileProxyById(fileFolderId, customRealm = realm)
             }
+            // The proxy is only valid while the realm is open: read isComplete inside the block.
+            folderPresent = folder != null
+            folder?.isComplete == true
         }
-        if (folder?.isComplete != true && (failIfMissing || folder != null)) {
+        if (!isComplete && (failIfMissing || folderPresent)) {
             throwCloudListingFailed("listing of folder $fileFolderId is incomplete")
         }
     }
