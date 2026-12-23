@@ -577,18 +577,27 @@ class CloudStorageProvider : DocumentsProvider() {
 
             // Parent and child must belong to the same drive: file ids alone are ambiguous in
             // multi-drive realms (e.g. the shared-with-me cache).
-            val sameDrive = folderProxy.driveId == parentFolderProxy.driveId
+            if (folderProxy.driveId != parentFolderProxy.driveId) return@use false
 
-            // Paths are generated from the uid-selected rows themselves: regenerating through
-            // File.getRemotePath would reselect by bare id and could return another drive's path.
-            fun remotePath(file: File) = FileController.generateAndSavePath(realm, file, userDrive)
-            fun isDirectChild() = sameDrive && folderProxy.parentId == parentDocumentType.fileId
-            fun isGrandChild() = sameDrive && DocumentIds.isStrictPathDescendant(
-                childPath = remotePath(folderProxy),
-                parentPath = remotePath(parentFolderProxy),
-            )
+            // Ancestry is verified by walking up parent links instead of comparing cached
+            // remote paths: renames, in-app moves and listing refreshes can leave cached paths
+            // stale, and generated paths can be polluted by drive-less virtual roots. Parent
+            // links are uid-scoped lookups (file id + drive id) and stay within one drive, so
+            // an ancestry that cannot be fully resolved is refused instead of guessed.
+            fun isAncestorOf(): Boolean {
+                var ancestorId = folderProxy.parentId
+                val visited = mutableSetOf(folderProxy.id)
+                repeat(MAX_ANCESTRY_DEPTH) {
+                    if (ancestorId == parentFolderProxy.id) return true
+                    if (ancestorId <= 0 || !visited.add(ancestorId)) return false
+                    val ancestor = FileController.getFileProxyByUid(realm, ancestorId, folderProxy.driveId)
+                        ?: return false
+                    ancestorId = ancestor.parentId
+                }
+                return false
+            }
 
-            return@use isDirectChild() || isGrandChild()
+            return@use isAncestorOf()
         }
     }
 
@@ -1546,6 +1555,10 @@ class CloudStorageProvider : DocumentsProvider() {
         private const val SHARED_WITHME_FOLDER_ID = DocumentIds.SHARED_WITHME_FOLDER_ID
         private const val PREFS_NAME = "cloud_storage_provider"
         private const val KEY_PROVIDER_DISABLED = "provider_disabled"
+
+        // Bound for the parent-link walk in isChildDocument: a real ancestry is far shorter,
+        // so exceeding it (or a cycle) refuses the check instead of looping forever.
+        private const val MAX_ANCESTRY_DEPTH = 64
 
         private var currentParentDocumentId: String? = null
 
