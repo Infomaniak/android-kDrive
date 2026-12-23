@@ -128,6 +128,7 @@ class AddFileBottomSheetDialog : EdgeToEdgeBottomSheetDialog() {
 
         openCamera.setOnClickListener { openCamera() }
         documentUpload.setOnClickListener {
+            trackNewElement("uploadFile")
             mainViewModel.uploadFilesHelper?.uploadFiles()
             dismiss()
         }
@@ -179,7 +180,7 @@ class AddFileBottomSheetDialog : EdgeToEdgeBottomSheetDialog() {
 
     private fun Office.getEventName(): String {
         return when (this) {
-            Office.DOCS -> "createText"
+            Office.DOCS -> "createDocument"
             Office.POINTS -> "createPresentation"
             Office.GRIDS -> "createTable"
             Office.TXT -> "createNote"

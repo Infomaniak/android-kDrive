@@ -34,6 +34,7 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.core.ui.showToast
 import com.infomaniak.core.ui.view.utils.SnackbarUtils.showSnackbar
+import com.infomaniak.drive.MatomoDrive.MatomoCategory
 import com.infomaniak.drive.MatomoDrive.MatomoName
 import com.infomaniak.drive.MatomoDrive.trackFileActionEvent
 import com.infomaniak.drive.R
@@ -103,6 +104,8 @@ class PreviewSliderFragment : BasePreviewSliderFragment(), FileInfoActionsView.O
     override val isPublicShared = false
     override val canDownloadFiles = true
     override val ownerFragment = this
+    // iOS presents the same file actions panel from its preview with fileListFileAction
+    override val matomoCategory = MatomoCategory.FileListFileAction
 
     override val selectFolderResultLauncher = registerForActivityResult(StartActivityForResult()) {
         it.whenResultIsOk { data ->
@@ -468,7 +471,12 @@ class PreviewSliderFragment : BasePreviewSliderFragment(), FileInfoActionsView.O
     }
 
     override fun openWith() {
-        context?.openWith(ownerFragment = this, currentFile = currentFile, userDrive = userDrive) {
+        context?.openWith(
+            ownerFragment = this,
+            currentFile = currentFile,
+            userDrive = userDrive,
+            matomoCategory = matomoCategory,
+        ) {
             safelyNavigate(
                 PreviewSliderFragmentDirections.actionPreviewSliderFragmentToDownloadProgressDialog(
                     fileId = currentFile.id,
@@ -506,7 +514,7 @@ class PreviewSliderFragment : BasePreviewSliderFragment(), FileInfoActionsView.O
     }
 
     override fun printClicked() {
-        trackFileActionEvent(MatomoName.PrintPdf)
+        trackFileActionEvent(MatomoName.PrintPdf, category = matomoCategory)
         previewPDFHandler.printClicked(
             context = requireContext(),
             onDefaultCase = {

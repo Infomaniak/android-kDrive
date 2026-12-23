@@ -378,7 +378,7 @@ class FileInfoActionsView @JvmOverloads constructor(
             openAddFileBottom()
         } else {
             ownerFragment.requireContext().apply {
-                trackFileActionEvent(MatomoName.SendFileCopy)
+                trackFileActionEvent(MatomoName.SendFileCopy, category = onItemClickListener.matomoCategory)
                 val userDrive = UserDrive(sharedWithMe = isSharedWithMe)
                 shareFile { CloudStorageProvider.createShareFileUri(context, currentFile, userDrive) }
             }
@@ -654,6 +654,7 @@ class FileInfoActionsView @JvmOverloads constructor(
         val ownerFragment: Fragment?
         val currentContext: Context
         val currentFile: File?
+        val matomoCategory: MatomoCategory get() = MatomoCategory.FileAction
 
         fun shareFile()
         fun saveToKDrive()
@@ -661,21 +662,21 @@ class FileInfoActionsView @JvmOverloads constructor(
         fun printClicked()
 
         @CallSuper
-        fun addFavoritesClicked() = trackFileActionEvent(MatomoName.Favorite, currentFile?.isFavorite == false)
+        fun addFavoritesClicked() = trackFileActionEvent(MatomoName.Favorite, currentFile?.isFavorite == false, matomoCategory)
 
         @CallSuper
-        fun cancelExternalImportClicked() = trackFileActionEvent(MatomoName.CancelExternalImport)
+        fun cancelExternalImportClicked() = trackFileActionEvent(MatomoName.CancelExternalImport, category = matomoCategory)
 
         @CallSuper
         fun colorFolderClicked(color: String?) = trackEvent(MatomoCategory.ColorFolder, MatomoName.Switch)
 
         fun displayInfoClicked()
 
-        fun downloadFileClicked() = trackFileActionEvent(MatomoName.Download)
+        fun downloadFileClicked() = trackFileActionEvent(MatomoName.Download, category = matomoCategory)
 
         @CallSuper
         fun dropBoxClicked(isDropBox: Boolean, canCreateDropbox: Boolean, drive: Drive) {
-            trackFileActionEvent(MatomoName.ConvertToDropbox, isDropBox)
+            trackFileActionEvent(MatomoName.ConvertToDropbox, isDropBox, matomoCategory)
         }
 
         fun fileRightsClicked()
@@ -691,11 +692,11 @@ class FileInfoActionsView @JvmOverloads constructor(
         fun removeOfflineFile(offlineLocalPath: IOFile?, cacheFile: IOFile)
 
         @CallSuper
-        fun sharePublicLink(onActionFinished: () -> Unit) = trackFileActionEvent(MatomoName.ShareLink)
+        fun sharePublicLink(onActionFinished: () -> Unit) = trackFileActionEvent(MatomoName.ShareLink, category = matomoCategory)
 
         @CallSuper
         fun editDocumentClicked(mainViewModel: MainViewModel) {
-            trackFileActionEvent(MatomoName.Edit)
+            trackFileActionEvent(MatomoName.Edit, category = matomoCategory)
             currentFile?.let { file ->
                 ownerFragment?.openOnlyOfficeDocument(file, mainViewModel.hasNetwork)
             }
@@ -728,11 +729,11 @@ class FileInfoActionsView @JvmOverloads constructor(
                     isAvailableOffline && isChecked -> Unit
                     !isAvailableOffline && !isChecked -> Unit
                     isChecked -> {
-                        trackFileActionEvent(MatomoName.Offline, true)
+                        trackFileActionEvent(MatomoName.Offline, true, matomoCategory)
                         return fileInfoActionsView.downloadAsOfflineFile()
                     }
                     else -> {
-                        trackFileActionEvent(MatomoName.Offline, false)
+                        trackFileActionEvent(MatomoName.Offline, false, matomoCategory)
                         val offlineLocalPath = getOfflineFile(currentContext)
                         val cacheFile = getCacheFile(currentContext, UserDrive(driveId = driveId))
                         removeOfflineFile(offlineLocalPath, cacheFile)
@@ -749,7 +750,7 @@ class FileInfoActionsView @JvmOverloads constructor(
             selectFolderResultLauncher: ActivityResultLauncher<Intent>,
             mainViewModel: MainViewModel
         ) {
-            trackFileActionEvent(MatomoName.Move)
+            trackFileActionEvent(MatomoName.Move, category = matomoCategory)
             currentContext.moveFileClicked(
                 disabledDestinationFolderId = folderId,
                 selectFolderResultLauncher = selectFolderResultLauncher,
@@ -762,7 +763,7 @@ class FileInfoActionsView @JvmOverloads constructor(
 
         @CallSuper
         fun duplicateFileClicked(selectFolderResultLauncher: ActivityResultLauncher<Intent>, mainViewModel: MainViewModel) {
-            trackFileActionEvent(MatomoName.Copy)
+            trackFileActionEvent(MatomoName.Copy, category = matomoCategory)
             mainViewModel.ignoreSyncOffline = true
             currentContext.duplicateFilesClicked(selectFolderResultLauncher, mainViewModel)
         }
@@ -793,7 +794,7 @@ class FileInfoActionsView @JvmOverloads constructor(
                 autoDismiss = false
             ) { dialog ->
                 onLeaveShare {
-                    trackFileActionEvent(MatomoName.StopShare)
+                    trackFileActionEvent(MatomoName.StopShare, category = matomoCategory)
                     dialog.dismiss()
                 }
             }
@@ -810,7 +811,7 @@ class FileInfoActionsView @JvmOverloads constructor(
                 selectedRange = getFileName().length
             ) { dialog, name ->
                 onRenameFile(name) {
-                    trackFileActionEvent(MatomoName.Rename)
+                    trackFileActionEvent(MatomoName.Rename, category = matomoCategory)
                     dialog.dismiss()
                 }
             }
@@ -820,7 +821,7 @@ class FileInfoActionsView @JvmOverloads constructor(
         fun deleteFileClicked() = currentFile?.let {
             Utils.confirmFileDeletion(currentContext, fileName = it.name) { dialog ->
                 onDeleteFile {
-                    trackFileActionEvent(MatomoName.PutInTrash)
+                    trackFileActionEvent(MatomoName.PutInTrash, category = matomoCategory)
                     dialog.dismiss()
                 }
             }
