@@ -366,7 +366,7 @@ class UploadWorker(appContext: Context, params: WorkerParameters) : CoroutineWor
             }
         } ?: run {
             SentryLog.i(TAG, "uploadSchemeContent: provider returned no cursor")
-            retainOrDeleteAfterFailure(UploadError.SOURCE_UNAVAILABLE)
+            setUploadError(UploadError.TEMPORARY)
             false
         }
     }
