@@ -913,6 +913,14 @@ class CloudStorageProvider : DocumentsProvider() {
                     ?: throw IllegalStateException("File not found")
             val targetParentFileId = getFileIdFromDocumentId(targetParentDocumentId)
 
+            // duplicateFile only sends the destination's numeric id under the source drive: a
+            // target cached under another user or drive could collide with an unrelated same-id
+            // folder, and a cross-drive copy would silently land in the source drive. Refuse the
+            // copy before calling the API, as moveDocument does.
+            if (!DocumentIds.isSameUserAndDrive(userDrive, createUserDrive(targetParentDocumentId))) {
+                throw IllegalStateException("Copy target outside the source user and drive")
+            }
+
             val apiResponse = ApiRepository.duplicateFile(file, targetParentFileId)
 
             if (apiResponse.isSuccess()) {
