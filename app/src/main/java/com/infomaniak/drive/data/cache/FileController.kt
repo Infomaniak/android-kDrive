@@ -186,8 +186,13 @@ object FileController {
     }
 
     private tailrec fun generatePath(file: File, userDrive: UserDrive, recPath: StringBuilder = StringBuilder()): String {
-        // id > 0 to exclude other root parents, home root has priority
-        val folder = file.localParent?.createSnapshot()?.firstOrNull { it.id > 0 }
+        // Only trust a parent that actually owns the row: matching by id alone is ambiguous in
+        // multi-drive realms (ids collide across drives) and virtual collections also link rows
+        // through children without being filesystem ancestors. When no such parent resolves,
+        // refuse to invent a path ("" fallback) rather than guessing an unrelated ancestry.
+        val folder = file.localParent?.createSnapshot()?.firstOrNull {
+            it.id > 0 && it.id == file.parentId && it.driveId == file.driveId
+        }
         return when {
             folder == null -> ""
             folder.id == ROOT_ID -> recPath.insert(0, "/${file.name}").toString()
