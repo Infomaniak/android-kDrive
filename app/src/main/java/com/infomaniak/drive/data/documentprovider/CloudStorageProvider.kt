@@ -78,6 +78,7 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import splitties.init.appCtx
@@ -219,31 +220,8 @@ class CloudStorageProvider : DocumentsProvider() {
         // looking at this folder: searches and default mutation refreshes must always target it.
         currentParentDocumentId = parentDocumentId
 
-        val slot = notificationUri?.let { getChildDocumentSlot(it) }
-        when {
-            slot == null || slot.isClosed -> {
-                if (notificationUri != null) {
-                    removeChildDocumentSlot(notificationUri)
-                    setChildDocumentSlot(notificationUri, slotCursor)
-                }
-            }
-            slot.job.isActive -> {
-                // A listing is still filling this folder's slot: its progress is unknown, so never
-                // answer "complete" with an empty cursor, serve the progressive empty cursor.
-                SentryLog.i(TAG, "Query on a still loading slot")
-                cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to true)
-                notificationUri?.let { cursor.setNotificationUri(context?.contentResolver, it) }
-                return cursor
-            }
-            else -> {
-                SentryLog.i(TAG, "Restore old cursor")
-                cursor.restore(slot)
-                cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to false)
-                notificationUri?.let { cursor.setNotificationUri(context?.contentResolver, it) }
-                return cursor
-            }
-        }
-
+        // Parsed before the slot handling: deciding what a synchronous caller gets from an
+        // in-flight slot depends on the kind of folder being listed.
         val fileFolderId = getFileIdFromDocumentId(parentDocumentId)
         val isRootFolder = parentDocumentId == getUserId(parentDocumentId)
         val isSharedWithMeFolder = fileFolderId == SHARED_WITHME_FOLDER_ID
@@ -260,6 +238,58 @@ class CloudStorageProvider : DocumentsProvider() {
                 && parentDocumentId.contains("$MY_SHARES_FOLDER_ID")
 
         val isRegularFolder = !isRootFolder && !isSharedWithMeFolder && !isMySharesDrive && !isMySharesRoot
+
+        val slot = notificationUri?.let { getChildDocumentSlot(it) }
+        when {
+            slot == null || slot.isClosed -> {
+                if (notificationUri != null) {
+                    removeChildDocumentSlot(notificationUri)
+                    setChildDocumentSlot(notificationUri, slotCursor)
+                }
+            }
+            slot.job.isActive -> {
+                if (synchronous) {
+                    // A synchronous client must not walk away from an in-flight listing with an
+                    // empty folder: it waits for the running listing to finish, then serves its
+                    // rows or fails explicitly.
+                    SentryLog.i(TAG, "Synchronous query waiting for an in-flight listing")
+                    try {
+                        runBlocking {
+                            withTimeoutOrNull(SYNC_LISTING_TIMEOUT_SECONDS * 1000L) { slot.job.join() }
+                                ?: throwCloudListingFailed("listing still in progress after $SYNC_LISTING_TIMEOUT_SECONDS seconds")
+                        }
+                    } catch (exception: IllegalStateException) {
+                        // The failed slot would never complete: drop it so the next query rebuilds it.
+                        notificationUri?.let { removeChildDocumentSlot(it) }
+                        throw exception
+                    }
+
+                    // The waited listing may be an asynchronous one (DocumentsUI's listing of this
+                    // folder): a partial result cannot be served as complete to a sync client.
+                    if (!isChromeOs && isRegularFolder) requireListingIsComplete(fileFolderId, userDrive)
+
+                    SentryLog.i(TAG, "Restore cursor of the waited listing")
+                    cursor.restore(slot)
+                    cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to false)
+                    notificationUri?.let { cursor.setNotificationUri(context?.contentResolver, it) }
+                    return cursor
+                }
+
+                // A listing is still filling this folder's slot: its progress is unknown, so never
+                // answer "complete" with an empty cursor, serve the progressive empty cursor.
+                SentryLog.i(TAG, "Query on a still loading slot")
+                cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to true)
+                notificationUri?.let { cursor.setNotificationUri(context?.contentResolver, it) }
+                return cursor
+            }
+            else -> {
+                SentryLog.i(TAG, "Restore old cursor")
+                cursor.restore(slot)
+                cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to false)
+                notificationUri?.let { cursor.setNotificationUri(context?.contentResolver, it) }
+                return cursor
+            }
+        }
 
         try {
             when {
