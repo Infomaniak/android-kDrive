@@ -1116,9 +1116,11 @@ class CloudStorageProvider : DocumentsProvider() {
                 newParent.getOfflineFile(context, userDrive.userId)
             } ?: return
             storedFile?.renameTo(IOFile(destinationFolder.path, file.name))
-        } else {
-            storedFile?.apply { if (exists()) delete() }
         }
+        // Keep the download cache of a non-offline file: getCacheFile() keys it on
+        // userId/driveId/file id, none of which a move changes. Deleting it here would race
+        // with getDataFile(), which holds CacheFileLocks over the same file while downloading,
+        // and would only force a re-download.
 
         // Move the directory's offline descendants to their new location: the copies would
         // otherwise be stranded under the old remote path, orphaned on disk and invisible in
