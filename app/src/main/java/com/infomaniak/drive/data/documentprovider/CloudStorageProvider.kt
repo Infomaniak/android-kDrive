@@ -1062,17 +1062,24 @@ class CloudStorageProvider : DocumentsProvider() {
         }
 
         fun createShareFileUri(context: Context, file: File, userDrive: UserDrive): Uri? {
-            val currentUserId = userDrive.userId
-            val currentDriveId = userDrive.driveId
+            val content = createShareDocumentId(file, userDrive) ?: return null
 
-            DriveInfosController.getDrive(currentUserId, currentDriveId)?.let { drive ->
-                val baseContentUri = "content://${context.getString(R.string.CLOUD_STORAGE_AUTHORITY)}/document/"
-                val sharedId = if (userDrive.sharedWithMe) "${SHARED_WITHME_FOLDER_ID}$SEPARATOR" else ""
-                val content = "$currentUserId$SEPARATOR$sharedId${drive.name}$DRIVE_SEPARATOR$currentDriveId/${file.id}"
-                return "$baseContentUri${URLEncoder.encode(content, "UTF-8")}".toUri()
+            val baseContentUri = "content://${context.getString(R.string.CLOUD_STORAGE_AUTHORITY)}/document/"
+            return "$baseContentUri${URLEncoder.encode(content, "UTF-8")}".toUri()
+        }
+
+        internal fun createShareDocumentId(file: File, userDrive: UserDrive): String? {
+            // A "Shared with me" file lives in its source Drive, and file IDs are scoped per Drive: the
+            // document ID must reference file.driveId, never the user's current Drive, otherwise it can
+            // resolve to a different private file with the same numeric ID.
+            val sharedPrefix = if (userDrive.sharedWithMe) "${SHARED_WITHME_FOLDER_ID}$SEPARATOR" else ""
+            val driveNameAndId = if (userDrive.sharedWithMe) {
+                "${file.name}$DRIVE_SEPARATOR${file.driveId}"
+            } else {
+                val driveName = DriveInfosController.getDrive(userDrive.userId, userDrive.driveId)?.name ?: return null
+                "$driveName$DRIVE_SEPARATOR${userDrive.driveId}"
             }
-
-            return null
+            return "${userDrive.userId}$SEPARATOR$sharedPrefix$driveNameAndId/${file.id}"
         }
 
         private fun comeFromSharedWithMe(documentId: String): Boolean =
