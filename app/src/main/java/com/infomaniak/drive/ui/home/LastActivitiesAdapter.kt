@@ -30,7 +30,6 @@ import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView.ViewHolder
 import androidx.viewbinding.ViewBinding
 import coil3.load
-import com.infomaniak.core.legacy.views.LoaderAdapter
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.api.ApiRoutes
 import com.infomaniak.drive.data.models.DriveUser
@@ -42,6 +41,7 @@ import com.infomaniak.drive.databinding.EmptyIconLayoutBinding
 import com.infomaniak.drive.databinding.ItemLastActivitiesSubtitleBinding
 import com.infomaniak.drive.utils.loadAny
 import com.infomaniak.drive.utils.loadAvatar
+import com.infomaniak.drive.views.LoaderAdapter
 
 class LastActivitiesAdapter : LoaderAdapter<FileActivity>() {
 

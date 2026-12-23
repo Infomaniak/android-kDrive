@@ -25,7 +25,6 @@ import androidx.recyclerview.widget.RecyclerView.ViewHolder
 import androidx.viewbinding.ViewBinding
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.infomaniak.core.common.extensions.capitalizeFirstChar
-import com.infomaniak.core.legacy.views.LoaderAdapter
 import com.infomaniak.core.common.utils.format
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.api.ApiRoutes
@@ -35,6 +34,7 @@ import com.infomaniak.drive.databinding.CardviewGalleryBinding
 import com.infomaniak.drive.databinding.TitleRecyclerSectionBinding
 import com.infomaniak.drive.ui.fileList.multiSelect.MultiSelectManager
 import com.infomaniak.drive.utils.loadAny
+import com.infomaniak.drive.views.LoaderAdapter
 
 class GalleryAdapter(
     private val multiSelectManager: MultiSelectManager,
