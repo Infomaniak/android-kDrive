@@ -1376,10 +1376,9 @@ class CloudStorageProvider : DocumentsProvider() {
     /**
      * A synchronous one-shot client must never receive rows presented as complete when the
      * listing was partial or failed. Containers whose listing is driven differently (My Shares
-     * root tracks its outcome on the cursor) and Chrome OS keep their historical tolerance.
+     * root tracks its outcome on the cursor) keep their historical tolerance.
      */
     private fun requireListingIsCompleteForSynchronousCaller(listingContext: FolderListingContext, listingCursor: DocumentCursor) {
-        if (isChromeOs) return
         when {
             listingContext.isRegularFolder -> requireListingIsComplete(listingContext.fileFolderId, listingContext.userDrive)
             listingContext.isSharedWithMeFolder -> requireListingIsComplete(
