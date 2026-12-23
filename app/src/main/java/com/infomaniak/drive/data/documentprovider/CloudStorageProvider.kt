@@ -248,12 +248,7 @@ class CloudStorageProvider : DocumentsProvider() {
         // Never expose the slot's own cursor to clients: a shared cursor cannot be iterated
         // concurrently by the listing job, other queries' restore copies and the client without
         // corrupting its position. Serve a snapshot projected on the requested columns instead.
-        cursor.restore(slotCursor)
-        // The listing may have completed between the start call and this snapshot: mark the
-        // snapshot complete right away so the client is not left waiting for a notification it
-        // already missed.
-        cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to slotCursor.job.isActive)
-        notificationUri?.let { cursor.setNotificationUri(context?.contentResolver, it) }
+        restoreSlotSnapshot(cursor, slotCursor, notificationUri, parentDocumentId)
         // Invalidate the completed slot when the client closes this snapshot so the next listing
         // starts fresh instead of serving stale rows, but keep an in-flight slot alive: its
         // listing still fills it for the client's following requeries, and closing the snapshot
@@ -328,6 +323,7 @@ class CloudStorageProvider : DocumentsProvider() {
                 cursor = cursor,
                 synchronous = synchronous,
                 listingContext = listingContext,
+                parentDocumentId = parentDocumentId,
             )
             else -> completedChildDocumentSlotCursor(
                 slot = slot,
@@ -339,12 +335,34 @@ class CloudStorageProvider : DocumentsProvider() {
         }
     }
 
+    /**
+     * Serves a snapshot of [slotCursor]'s rows projected on [cursor]'s columns and registers the
+     * notification uri, keeping the snapshot's loading state in sync with the listing that fills
+     * it. The listing can finish while the snapshot is being taken and the observer registered:
+     * its completion notification was then emitted before this client could observe it, so it is
+     * re-emitted here and the client re-queries the final rows instead of waiting forever.
+     */
+    private fun restoreSlotSnapshot(
+        cursor: DocumentCursor,
+        slotCursor: DocumentCursor,
+        notificationUri: Uri?,
+        parentDocumentId: String,
+    ) {
+        val jobWasActive = slotCursor.job.isActive
+        cursor.restore(slotCursor)
+        cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to slotCursor.job.isActive)
+        if (notificationUri == null) return
+        cursor.setNotificationUri(context?.contentResolver, notificationUri)
+        if (jobWasActive && !slotCursor.job.isActive) notifyChildDocumentsChanged(parentDocumentId)
+    }
+
     private fun inFlightChildDocumentSlotCursor(
         slot: ChildDocumentSlot,
         notificationUri: Uri,
         cursor: DocumentCursor,
         synchronous: Boolean,
         listingContext: FolderListingContext,
+        parentDocumentId: String,
     ): Cursor {
         val slotCursor = slot.cursor
         if (synchronous) {
@@ -372,9 +390,7 @@ class CloudStorageProvider : DocumentsProvider() {
             }
 
             SentryLog.i(TAG, "Restore cursor of the waited listing")
-            cursor.restore(slotCursor)
-            cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to false)
-            cursor.setNotificationUri(context?.contentResolver, notificationUri)
+            restoreSlotSnapshot(cursor, slotCursor, notificationUri, parentDocumentId)
             return cursor
         }
 
@@ -382,9 +398,7 @@ class CloudStorageProvider : DocumentsProvider() {
         // as a progressive snapshot, so large folders show their first pages while the rest
         // loads, and never answer "complete" with an empty cursor.
         SentryLog.i(TAG, "Query on a still loading slot")
-        cursor.restore(slotCursor)
-        cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to true)
-        cursor.setNotificationUri(context?.contentResolver, notificationUri)
+        restoreSlotSnapshot(cursor, slotCursor, notificationUri, parentDocumentId)
         return cursor
     }
 
