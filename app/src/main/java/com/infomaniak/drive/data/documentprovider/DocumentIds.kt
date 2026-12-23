@@ -131,10 +131,21 @@ internal object DocumentIds {
             is CloudDocumentType.DriveFolder,
             is CloudDocumentType.DriveFromMySharesFolder,
             // The tested prefix drops the root fileId, so the root itself would otherwise
-            // match its own prefix: refuse it explicitly.
+            // match its own prefix: refuse it explicitly. The parsed drive ids must also
+            // match, otherwise a grant like "1/Team@5/1" would accept ids of another drive
+            // (e.g. "1/Team@5/Other@9/42").
             -> parentDocumentId != documentId &&
+                    isSameDriveInIds(parentDocumentId, documentId) &&
                     isDocumentIdDescendantOf(parentDocumentId.substringBeforeLast(SEPARATOR), documentId)
 
             else -> isDocumentIdDescendantOf(parentDocumentId, documentId)
         }
+
+    private fun isSameDriveInIds(parentDocumentId: String, documentId: String): Boolean {
+        // Deep or malformed ids cannot resolve a drive id: refuse them instead of crashing on
+        // a client-supplied value.
+        val parentDriveId = runCatching { getDriveFromDocId(parentDocumentId).id }.getOrNull() ?: return false
+        val documentDriveId = runCatching { getDriveFromDocId(documentId).id }.getOrNull() ?: return false
+        return parentDriveId == documentDriveId
+    }
 }
