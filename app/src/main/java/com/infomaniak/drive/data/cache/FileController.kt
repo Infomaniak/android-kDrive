@@ -372,8 +372,22 @@ object FileController {
     fun renameFile(file: File, newName: String, realm: Realm? = null): ApiResponse<CancellableAction> {
         val apiResponse = ApiRepository.renameFile(file, newName)
         if (apiResponse.isSuccess()) {
-            updateFile(file.id, realm) { localFile ->
-                localFile.name = newName
+            // Update the uid-selected row: reselecting by bare id can rename another drive's
+            // colliding row and leave the renamed one stale in multi-drive realms.
+            val block: (Realm) -> Unit = { currentRealm ->
+                currentRealm.where(File::class.java)
+                    .equalTo(File::uid.name, file.uid)
+                    .findFirst()?.let { localFile ->
+                        currentRealm.executeTransaction {
+                            if (localFile.isValid) localFile.name = newName
+                        }
+                    }
+            }
+            try {
+                realm?.let(block) ?: getRealmInstance().use(block)
+            } catch (exception: Exception) {
+                exception.printStackTrace()
+                Sentry.captureException(exception) { scope -> scope.setExtra("custom realm", "${realm != null}") }
             }
         }
         return apiResponse
