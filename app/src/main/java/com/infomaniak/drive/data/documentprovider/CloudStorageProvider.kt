@@ -454,6 +454,11 @@ class CloudStorageProvider : DocumentsProvider() {
                 }
                 isSharedWithMeFolder -> slotCursor.launchListing(synchronous) {
                     FileController.getRealmInstance(userDrive).use { realm ->
+                        // This container has no drive: anchor the listing on a synthetic shared
+                        // root, otherwise the first load asks the API for drive -1's root and
+                        // discards the successful shared-with-me response (like the
+                        // SharedWithMe app screen's loadSharedWithMeFiles does).
+                        createSharedWithMeRootIfMissing(realm)
                         FolderFilesProvider.getCloudStorageFiles(
                             realm = realm,
                             folderId = Utils.ROOT_ID,
@@ -538,6 +543,20 @@ class CloudStorageProvider : DocumentsProvider() {
             )
 
             return@use isDirectChild() || isGrandChild()
+        }
+    }
+
+    /**
+     * Creates the root row the shared-with-me listing anchors children on, when the shared
+     * realm has no cached root yet. Scoped to bare existence checks: drive ids are meaningless
+     * for this drive-less container and the shared-with-me response supplies the real entries.
+     */
+    private fun createSharedWithMeRootIfMissing(realm: Realm) {
+        if (FileController.getFileById(realm, Utils.ROOT_ID) != null) return
+        runCatching {
+            realm.executeTransaction {
+                realm.copyToRealm(File(id = Utils.ROOT_ID, name = "/").apply { type = File.Type.DIRECTORY.value })
+            }
         }
     }
 
