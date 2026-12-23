@@ -188,13 +188,14 @@ object FileController {
     }
 
     /**
-     * Returns the unmanaged [File] matching [fileId] in the given [driveId], or null.
+     * Returns the managed [File] matching [fileId] in the given [driveId], or null.
      *
      * Unlike [getFileProxyById], matching on the uid is unambiguous in realms holding files
      * from several drives (e.g. the shared-with-me cache) where file ids alone can collide.
+     * The row stays managed by [realm] so callers can read and mutate it in place.
      */
     fun getFileProxyByUid(realm: Realm, fileId: Int, driveId: Int): File? {
-        return getFileByUid(realm, fileId, driveId)?.let { realm.copyFromRealm(it, 1) }
+        return getFileByUid(realm, fileId, driveId)
     }
 
     fun getFileByUidOrId(fileId: Int, userDrive: UserDrive? = null): File? {
