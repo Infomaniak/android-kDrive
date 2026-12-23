@@ -66,7 +66,12 @@ class UploadInProgressViewModel(application: Application) : AndroidViewModel(app
             }
         }
 
-        emit(localFolder?.name ?: remoteFolder?.name ?: getMissingFolderName(folderId, userDrive.driveId))
+        emit(
+            localFolder?.getDisplayName(context) ?: remoteFolder?.getDisplayName(context) ?: getMissingFolderName(
+                folderId,
+                userDrive.driveId
+            )
+        )
     }
 
     fun getPendingFolders(): LiveData<List<File>> = liveData(Dispatchers.IO) {
@@ -185,8 +190,9 @@ class UploadInProgressViewModel(application: Application) : AndroidViewModel(app
         return File(
             id = fileId,
             name = folder.name,
-            path = userDrive.driveName + folder.getRemotePath(userDrive), // The driveName is only useful for sharedWithMe
+            path = userDrive.driveName.orEmpty() + folder.getRemotePath(userDrive), // The driveName is only useful for sharedWithMe
             type = folder.type,
+            visibility = folder.visibility,
             isFromUploads = true
         )
     }
