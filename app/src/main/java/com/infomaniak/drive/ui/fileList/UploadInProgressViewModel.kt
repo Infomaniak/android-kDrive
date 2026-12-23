@@ -26,6 +26,8 @@ import androidx.core.net.toFile
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.liveData
+import com.infomaniak.core.common.flowOnNewHandlerThread
+import com.infomaniak.core.common.rateLimit
 import com.infomaniak.core.file.getEstimatedFileSize
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.api.ApiRepository
@@ -37,11 +39,17 @@ import com.infomaniak.drive.data.models.UserDrive
 import com.infomaniak.drive.utils.AccountUtils
 import io.realm.Realm
 import io.realm.RealmResults
+import io.realm.kotlin.toFlow
 import io.sentry.Sentry
 import io.sentry.SentryLevel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlin.time.Duration.Companion.seconds
 
 class UploadInProgressViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -72,12 +80,18 @@ class UploadInProgressViewModel(application: Application) : AndroidViewModel(app
         emit(list)
     }
 
-    fun getPendingFiles(folderId: Int) = liveData(Dispatchers.IO) {
-        val uploadFiles = UploadFile.getRealmInstance().use { realm ->
-            realm.copyFromRealm(UploadFile.getCurrentUserPendingUploads(realm, folderId), 0)
+    fun getPendingFiles(folderId: Int): Flow<PendingFiles> = flow {
+        UploadFile.getRealmInstance().use { realm ->
+            val pendingFiles = UploadFile.getCurrentUserPendingUploads(realm, folderId)
+                .toFlow()
+                .rateLimit(minInterval = 0.5.seconds)
+                .map { pendingUploads ->
+                    val uploadFiles = realm.copyFromRealm(pendingUploads, 0)
+                    PendingFiles(generateUploadFiles(uploadFiles), uploadFiles)
+                }
+            emitAll(pendingFiles)
         }
-        emit(PendingFiles(generateUploadFiles(uploadFiles), uploadFiles))
-    }
+    }.flowOnNewHandlerThread(name = "Realm-pendingUploads")
 
     private fun getMissingFolderName(folderId: Int, driveId: Int): String {
         val isUnavailable = UploadFile.isDestinationUnavailable(folderId, driveId)

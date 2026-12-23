@@ -24,7 +24,9 @@ import androidx.activity.addCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.isGone
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
 import androidx.work.Data
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -44,6 +46,7 @@ import com.infomaniak.drive.utils.Utils
 import com.infomaniak.drive.utils.navigateToUploadView
 import io.realm.RealmResults
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.invoke
 import kotlinx.coroutines.launch
 
@@ -272,6 +275,8 @@ class UploadInProgressFragment : FileListFragment() {
     }
 
     private inner class DownloadFiles : (Boolean, Boolean) -> Unit {
+        private var pendingFilesJob: Job? = null
+
         override fun invoke(ignoreCache: Boolean, isNewSort: Boolean) {
             if (ignoreCache) fileAdapter.setFiles(listOf())
 
@@ -318,24 +323,27 @@ class UploadInProgressFragment : FileListFragment() {
 
         private fun downloadPendingFilesByFolderId() = with(binding) {
             swipeRefreshLayout.isRefreshing = true
-            uploadInProgressViewModel.getPendingFiles(folderId).apply {
-                removeObservers(viewLifecycleOwner)
-            }.observe(viewLifecycleOwner) { pendingFiles ->
-                val files = pendingFiles.files
-                val areAllUploadsDone = pendingFiles.uploadFiles.isEmpty() && pendingUploadFiles.isNotEmpty() && !isCancellingUploads
-                pendingUploadFiles = pendingFiles.uploadFiles
+            pendingFilesJob?.cancel()
+            pendingFilesJob = viewLifecycleOwner.lifecycleScope.launch {
+                viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    uploadInProgressViewModel.getPendingFiles(folderId).collect { pendingFiles ->
+                        val files = pendingFiles.files
+                        val areAllUploadsDone =
+                            pendingFiles.uploadFiles.isEmpty() && pendingUploadFiles.isNotEmpty() && !isCancellingUploads
+                        pendingUploadFiles = pendingFiles.uploadFiles
 
-                keepCurrentProgress(files)
-                fileAdapter.setFiles(files)
-                fileAdapter.isComplete = true
-                showLoadingTimer.cancel()
-                swipeRefreshLayout.isRefreshing = false
-                noFilesLayout.toggleVisibility(files.isEmpty())
+                        keepCurrentProgress(files)
+                        fileAdapter.setFiles(files)
+                        fileAdapter.isComplete = true
+                        showLoadingTimer.cancel()
+                        swipeRefreshLayout.isRefreshing = false
+                        noFilesLayout.toggleVisibility(files.isEmpty())
 
-                if (areAllUploadsDone) {
-                    if (isLeavingScreen) return@observe
-                    activity?.showSnackbar(R.string.allUploadFinishedTitle)
-                    popBackStack()
+                        if (areAllUploadsDone && !isLeavingScreen) {
+                            activity?.showSnackbar(R.string.allUploadFinishedTitle)
+                            popBackStack()
+                        }
+                    }
                 }
             }
         }
