@@ -384,8 +384,11 @@ class CloudStorageProvider : DocumentsProvider() {
                 // folder): a partial result cannot be served as complete to a sync client.
                 requireListingIsCompleteForSynchronousCaller(listingContext, slotCursor)
             } catch (exception: IllegalStateException) {
-                // The failed slot would never complete: drop it so the next query rebuilds it.
-                removeChildDocumentSlotIf(notificationUri, slotCursor)
+                // A slot whose listing is still running must stay claimed: removing it would
+                // let the next query start a second listing racing the first one while both
+                // fill the folder. Only finished slots (failed, cancelled or incomplete) are
+                // dropped so the next query rebuilds them.
+                if (!slotCursor.job.isActive) removeChildDocumentSlotIf(notificationUri, slotCursor)
                 throw exception
             }
 
