@@ -34,7 +34,10 @@ class BulkDownloadWorker(context: Context, workerParams: WorkerParameters) : Bas
 
     private val folderId: Int by lazy { inputData.getInt(FOLDER_ID, 0) }
     private val files: List<File> by lazy {
-        FileController.getFolderOfflineFilesId(folderId = folderId, sortType = UiSettings(context).sortType)
+        FileController.getFolderOfflineFilesId(
+            folderId = folderId,
+            sortType = UiSettings(context).getSortType(File.SortTypeUsage.FILE_LIST),
+        )
             .map { FileController.getFileByUidOrId(it, userDrive)!! }
     }
 

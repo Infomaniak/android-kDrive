@@ -40,6 +40,7 @@ class UiSettingsSharedValuesTest {
     // Exercise the migrated delegates without initializing Android UI/manufacturer state.
     private class StoredSettings(override val sharedPreferences: SharedPreferences) : SharedValues {
         var sortType by sharedValue("sortType", SortType.NAME_AZ)
+        var searchSortType by sharedValue("searchSortType", SortType.RECENT)
         var syncSettingsDate by sharedValue("syncSettingsDate", SavePicturesDate.SINCE_NOW)
         var lastVisitedRootFileTreeCategory by sharedValueWithOrdinal<RootFileTreeCategory>("lastVisitedRootFileTreeCategory", null)
         var recentSearches by sharedValue("recentSearches", emptyList())
@@ -59,6 +60,7 @@ class UiSettingsSharedValuesTest {
         val settings = StoredSettings(preferences)
 
         assertEquals(SortType.RECENT, settings.sortType)
+        assertEquals(SortType.RECENT, settings.searchSortType)
         assertEquals(SavePicturesDate.SINCE_DATE, settings.syncSettingsDate)
         assertEquals(RootFileTreeCategory.RecentChanges, settings.lastVisitedRootFileTreeCategory)
         assertEquals(listOf("photos", "documents"), settings.recentSearches)
@@ -70,6 +72,7 @@ class UiSettingsSharedValuesTest {
     fun `round trips with the same keys names ordinal and JSON formats as Legacy`() {
         val settings = StoredSettings(preferences)
         settings.sortType = SortType.NAME_ZA
+        settings.searchSortType = SortType.MOST_RELEVANT
         settings.syncSettingsDate = SavePicturesDate.SINCE_DATE
         settings.lastVisitedRootFileTreeCategory = RootFileTreeCategory.RecentChanges
         settings.recentSearches = listOf("photos", "documents")
@@ -77,6 +80,7 @@ class UiSettingsSharedValuesTest {
 
         assertEquals(mapOf(
             "sortType" to "NAME_ZA",
+            "searchSortType" to "MOST_RELEVANT",
             "syncSettingsDate" to "SINCE_DATE",
             "lastVisitedRootFileTreeCategory" to 3,
             "recentSearches" to """["photos","documents"]""",
@@ -84,6 +88,7 @@ class UiSettingsSharedValuesTest {
         ), values)
         val reloaded = StoredSettings(preferences)
         assertEquals(settings.sortType, reloaded.sortType)
+        assertEquals(settings.searchSortType, reloaded.searchSortType)
         assertEquals(settings.syncSettingsDate, reloaded.syncSettingsDate)
         assertEquals(settings.lastVisitedRootFileTreeCategory, reloaded.lastVisitedRootFileTreeCategory)
         assertEquals(settings.recentSearches, reloaded.recentSearches)
@@ -100,6 +105,7 @@ class UiSettingsSharedValuesTest {
     fun `preserves missing value defaults and unknown enum fallback`() {
         val settings = StoredSettings(preferences)
         assertEquals(SortType.NAME_AZ, settings.sortType)
+        assertEquals(SortType.RECENT, settings.searchSortType)
         assertEquals(SavePicturesDate.SINCE_NOW, settings.syncSettingsDate)
         assertEquals(emptyList<String>(), settings.recentSearches)
         assertNull(settings.lastVisitedRootFileTreeCategory)

@@ -26,6 +26,7 @@ import com.infomaniak.core.sharedvalues.sharedValueWithOrdinal
 import com.infomaniak.core.sharedvalues.transaction
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.models.File.SortType
+import com.infomaniak.drive.data.models.File.SortTypeUsage
 import com.infomaniak.drive.data.models.SyncSettings.SavePicturesDate
 import com.infomaniak.drive.ui.bottomSheetDialogs.BackgroundSyncPermissionsBottomSheetDialog.Companion.manufacturerWarning
 import com.infomaniak.drive.ui.home.RootFileTreeCategory
@@ -63,10 +64,29 @@ class UiSettings(context: Context) : SharedValues {
     var nightMode by sharedValue("nightMode", MODE_NIGHT_FOLLOW_SYSTEM)
     var recentSearches by sharedValue("recentSearches", emptyList())
     var sortType by sharedValue("sortType", SortType.NAME_AZ)
+    var searchSortType by sharedValue("searchSortType", SortType.RECENT)
     var accessTokenApiCallRecord by sharedValue<ApiCallRecord>("accessTokenApiCallRecord", null)
     var syncSettingsDate by sharedValue("syncSettingsDate", SavePicturesDate.SINCE_NOW)
     var isMatomoTrackingEnabled by sharedValue("isMatomoTrackingEnabled", true)
     var isSentryTrackingEnabled by sharedValue("isSentryTrackingEnabled", true)
+
+    fun getSortType(usage: SortTypeUsage): SortType {
+        val savedSortType = when (usage) {
+            SortTypeUsage.FILE_LIST -> sortType
+            SortTypeUsage.SEARCH -> searchSortType
+            SortTypeUsage.TRASH -> return usage.defaultSortType()
+        }
+        return savedSortType.takeIf(usage::accepts) ?: usage.defaultSortType().also { saveSortType(usage, it) }
+    }
+
+    fun saveSortType(usage: SortTypeUsage, sortType: SortType) {
+        val validSortType = sortType.takeIf(usage::accepts) ?: usage.defaultSortType()
+        when (usage) {
+            SortTypeUsage.FILE_LIST -> this.sortType = validSortType
+            SortTypeUsage.SEARCH -> searchSortType = validSortType
+            SortTypeUsage.TRASH -> Unit
+        }
+    }
 
     data class SaveExternalFilesData(
         val userId: Int,

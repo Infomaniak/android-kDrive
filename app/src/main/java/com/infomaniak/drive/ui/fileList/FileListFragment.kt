@@ -190,7 +190,7 @@ open class FileListFragment : MultiSelectFragment(
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (!fileListViewModel.sortTypeIsInitialized()) {
-            fileListViewModel.sortType = UiSettings(requireContext()).sortType
+            fileListViewModel.sortType = UiSettings(requireContext()).getSortType(sortTypeUsage)
         }
     }
 
@@ -890,7 +890,7 @@ open class FileListFragment : MultiSelectFragment(
 
                         downloadFiles(fileListViewModel.isSharedWithMe, true)
 
-                        UiSettings(requireContext()).sortType = newSortType
+                        UiSettings(requireContext()).saveSortType(sortTypeUsage, newSortType)
                         refreshActivities()
                     }
                 }
