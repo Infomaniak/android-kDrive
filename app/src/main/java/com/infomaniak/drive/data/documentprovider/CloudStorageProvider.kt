@@ -933,6 +933,16 @@ class CloudStorageProvider : DocumentsProvider() {
         // follow the move. The target folder's path is resolved after the transaction so it
         // reflects the new location, like the in-app move flow does.
         val storedFile = file.getStoredFile(context, userDrive)
+        // A directory move must also relocate the offline copies of its descendants: folders
+        // are never offline themselves (bulk downloads skip directories), so the relocation
+        // below never runs for a directory move. Capture the offline leaves and their on-disk
+        // location before the transaction blanks their cached paths.
+        val offlineDescendants = mutableListOf<Pair<File, IOFile?>>()
+        if (file.isFolder()) {
+            collectOfflineDescendants(file, mutableSetOf(file.uid)) { descendant ->
+                offlineDescendants.add(descendant to descendant.getOfflineFile(context, userDrive.userId))
+            }
+        }
 
         realm.executeTransaction {
             if (!file.isValid || !newParent.isValid) return@executeTransaction
@@ -976,6 +986,31 @@ class CloudStorageProvider : DocumentsProvider() {
             storedFile?.renameTo(IOFile(destinationFolder.path, file.name))
         } else {
             storedFile?.apply { if (exists()) delete() }
+        }
+
+        // Move the directory's offline descendants to their new location: the copies would
+        // otherwise be stranded under the old remote path, orphaned on disk and invisible in
+        // offline mode. Copies whose old location or new path cannot be resolved are left in
+        // place (fail-safe: they stay readable at the old location rather than disappearing).
+        offlineDescendants.forEach { (descendant, oldStoredFile) ->
+            val oldFile = oldStoredFile?.takeIf { it.exists() } ?: return@forEach
+            val newRemotePath = FileController.generateAndSavePath(descendant.id, descendant.driveId, userDrive)
+            if (newRemotePath.isBlank()) return@forEach
+            val offlineFolder = IOFile(File.getOfflineFolder(context), "${userDrive.userId}/${descendant.driveId}")
+            val destinationFolder = IOFile(offlineFolder, newRemotePath.substringBeforeLast("/"))
+            if (!destinationFolder.exists()) destinationFolder.mkdirs()
+            oldFile.renameTo(IOFile(destinationFolder, descendant.name))
+        }
+    }
+
+    // Walks a cached subtree through drive-scoped children links and reports its offline
+    // leaves, guarding against parent/child cycles like blankSubtreePaths.
+    private fun collectOfflineDescendants(file: File, visited: MutableSet<String>, onOfflineFile: (File) -> Unit) {
+        file.children.toList().forEach { child ->
+            if (child.driveId == file.driveId && visited.add(child.uid)) {
+                if (child.isOffline) onOfflineFile(child)
+                collectOfflineDescendants(child, visited, onOfflineFile)
+            }
         }
     }
 
