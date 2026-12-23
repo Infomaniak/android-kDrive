@@ -939,9 +939,12 @@ class CloudStorageProvider : DocumentsProvider() {
             // The remote path changed: reset it so it is regenerated from the new ancestors.
             file.path = ""
             // Moving a directory also changes every descendant's remote path: blank the whole
-            // moved subtree's cached paths or a cached grandchild keeps being accepted under
-            // its pre-move ancestor. Scoped to this drive: paths repeat across drives of the
-            // same realm.
+            // moved subtree's cached paths by walking drive-scoped children links, so it works
+            // even when the moved row itself has no cached path (a folder's path can be blank
+            // while a descendant still caches /Old/Folder/Sub/file). The old-path sweep below
+            // stays as a safety net for descendants that are not reachable through cached
+            // children links.
+            blankSubtreePaths(file, mutableSetOf(file.uid))
             if (oldPath.isNotBlank()) {
                 realm.where(File::class.java)
                     .equalTo(File::driveId.name, file.driveId)
@@ -951,6 +954,15 @@ class CloudStorageProvider : DocumentsProvider() {
                     .forEach { descendant -> descendant.path = "" }
             }
             if (!newParent.children.contains(file)) newParent.children.add(file)
+        }
+    }
+
+    private fun blankSubtreePaths(file: File, visited: MutableSet<String>) {
+        file.children.toList().forEach { child ->
+            if (child.driveId == file.driveId && visited.add(child.uid)) {
+                child.path = ""
+                blankSubtreePaths(child, visited)
+            }
         }
     }
 
