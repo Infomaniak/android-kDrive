@@ -27,7 +27,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.liveData
 import com.infomaniak.core.common.flowOnNewHandlerThread
-import com.infomaniak.core.common.rateLimit
 import com.infomaniak.core.file.getEstimatedFileSize
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.api.ApiRepository
@@ -49,7 +48,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
-import kotlin.time.Duration.Companion.seconds
 
 class UploadInProgressViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -84,7 +82,6 @@ class UploadInProgressViewModel(application: Application) : AndroidViewModel(app
         UploadFile.getRealmInstance().use { realm ->
             val pendingFiles = UploadFile.getCurrentUserPendingUploads(realm, folderId)
                 .toFlow()
-                .rateLimit(minInterval = 0.5.seconds)
                 .map { pendingUploads ->
                     val uploadFiles = realm.copyFromRealm(pendingUploads, 0)
                     PendingFiles(generateUploadFiles(uploadFiles), uploadFiles)
