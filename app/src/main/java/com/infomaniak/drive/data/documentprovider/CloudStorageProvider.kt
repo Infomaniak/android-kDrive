@@ -250,13 +250,18 @@ class CloudStorageProvider : DocumentsProvider() {
 
         // Never expose the slot's own cursor to clients: a shared cursor cannot be iterated
         // concurrently by the listing job, other queries' restore copies and the client without
-        // corrupting its position. Serve a snapshot projected on the requested columns instead,
-        // and invalidate the slot when the client closes it, like the previously returned live
-        // cursor did on disconnect, so the next listing starts fresh instead of serving stale rows.
+        // corrupting its position. Serve a snapshot projected on the requested columns instead.
         cursor.restore(slotCursor)
-        cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to !synchronous)
+        // The listing may have completed between the start call and this snapshot: mark the
+        // snapshot complete right away so the client is not left waiting for a notification it
+        // already missed.
+        cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to slotCursor.job.isActive)
         notificationUri?.let { cursor.setNotificationUri(context?.contentResolver, it) }
-        cursor.onClosed = { slotCursor.close() }
+        // Invalidate the completed slot when the client closes this snapshot so the next listing
+        // starts fresh instead of serving stale rows, but keep an in-flight slot alive: its
+        // listing still fills it for the client's following requeries, and closing the snapshot
+        // must not restart the listing over and over.
+        cursor.onClosed = { if (!slotCursor.job.isActive) slotCursor.close() }
         return cursor
     }
 
@@ -373,9 +378,11 @@ class CloudStorageProvider : DocumentsProvider() {
             return cursor
         }
 
-        // A listing is still filling this folder's slot: its progress is unknown, so never
-        // answer "complete" with an empty cursor, serve the progressive empty cursor.
+        // A listing is still filling this folder's slot: serve the rows already stored (if any)
+        // as a progressive snapshot, so large folders show their first pages while the rest
+        // loads, and never answer "complete" with an empty cursor.
         SentryLog.i(TAG, "Query on a still loading slot")
+        cursor.restore(slotCursor)
         cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to true)
         cursor.setNotificationUri(context?.contentResolver, notificationUri)
         return cursor
