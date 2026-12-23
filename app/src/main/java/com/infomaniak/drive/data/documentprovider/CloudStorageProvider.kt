@@ -573,10 +573,14 @@ class CloudStorageProvider : DocumentsProvider() {
             // Parent and child must belong to the same drive: file ids alone are ambiguous in
             // multi-drive realms (e.g. the shared-with-me cache).
             val sameDrive = folderProxy.driveId == parentFolderProxy.driveId
+
+            // Paths are generated from the uid-selected rows themselves: regenerating through
+            // File.getRemotePath would reselect by bare id and could return another drive's path.
+            fun remotePath(file: File) = FileController.generateAndSavePath(realm, file, userDrive)
             fun isDirectChild() = sameDrive && folderProxy.parentId == parentDocumentType.fileId
             fun isGrandChild() = sameDrive && DocumentIds.isStrictPathDescendant(
-                childPath = folderProxy.getRemotePath(userDrive),
-                parentPath = parentFolderProxy.getRemotePath(userDrive),
+                childPath = remotePath(folderProxy),
+                parentPath = remotePath(parentFolderProxy),
             )
 
             return@use isDirectChild() || isGrandChild()
