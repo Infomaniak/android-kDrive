@@ -18,16 +18,12 @@
 package com.infomaniak.drive.ui.fileList
 
 import android.app.Application
-import android.content.ContentResolver
 import android.content.Context
-import android.provider.OpenableColumns
 import android.util.ArrayMap
-import androidx.core.net.toFile
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.liveData
 import com.infomaniak.core.common.flowOnNewHandlerThread
-import com.infomaniak.core.file.getEstimatedFileSize
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.api.ApiRepository
 import com.infomaniak.drive.data.cache.DriveInfosController
@@ -39,9 +35,6 @@ import com.infomaniak.drive.utils.AccountUtils
 import io.realm.Realm
 import io.realm.RealmResults
 import io.realm.kotlin.toFlow
-import io.sentry.Sentry
-import io.sentry.SentryLevel
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -129,57 +122,16 @@ class UploadInProgressViewModel(application: Application) : AndroidViewModel(app
         return files
     }
 
-    private suspend fun generateUploadFiles(uploadFiles: List<UploadFile>): ArrayList<File> {
-        val files = arrayListOf<File>()
-
-        uploadFiles.forEach { uploadFile ->
-            val uri = uploadFile.getUriObject()
-
-            if (uri.scheme.equals(ContentResolver.SCHEME_CONTENT)) {
-                try {
-                    val size = context.contentResolver?.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
-                        ?.use { cursor ->
-                            if (cursor.moveToFirst()) cursor.getEstimatedFileSize(uri) else uploadFile.fileSize
-                        } ?: uploadFile.fileSize
-                    files.add(
-                        File(
-                            id = uploadFile.uri.hashCode(),
-                            name = uploadFile.fileName,
-                            path = uploadFile.uri,
-                            size = size,
-                            isFromUploads = true,
-                        ).apply { uploadError = uploadFile.uploadError }
-                    )
-                } catch (exception: CancellationException) {
-                    throw exception
-                } catch (exception: Exception) {
-                    exception.printStackTrace()
-                    files.add(
-                        File(
-                            id = uploadFile.uri.hashCode(),
-                            name = uploadFile.fileName,
-                            path = uploadFile.uri,
-                            size = uploadFile.fileSize,
-                            isFromUploads = true,
-                        ).apply { uploadError = uploadFile.uploadError }
-                    )
-
-                    Sentry.captureException(exception) { scope -> scope.level = SentryLevel.WARNING }
-                }
-            } else {
-                files.add(
-                    File(
-                        id = uploadFile.uri.hashCode(),
-                        name = uploadFile.fileName,
-                        path = uploadFile.uri,
-                        size = uri.toFile().length(),
-                        isFromUploads = true,
-                    ).apply { uploadError = uploadFile.uploadError }
-                )
-            }
+    private fun generateUploadFiles(uploadFiles: List<UploadFile>): List<File> = uploadFiles.map { uploadFile ->
+        File(
+            id = uploadFile.uri.hashCode(),
+            name = uploadFile.fileName,
+            path = uploadFile.uri,
+            size = uploadFile.fileSize,
+            isFromUploads = true,
+        ).apply {
+            uploadError = uploadFile.uploadError
         }
-
-        return files
     }
 
     private fun createFolderFile(fileId: Int, userDrive: UserDrive): File? {
