@@ -31,7 +31,6 @@ import androidx.navigation.navGraphViewModels
 import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.models.File
-import com.infomaniak.drive.data.models.File.SortType
 import com.infomaniak.drive.data.models.File.SortTypeUsage
 import com.infomaniak.drive.data.models.SearchFilter
 import com.infomaniak.drive.data.models.SearchFilter.FilterKey
@@ -63,7 +62,6 @@ class SearchFragment : FileListFragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         downloadFiles = DownloadFiles()
 
-        configureFileListViewModel()
         configureFiltersAdapter()
         configureFilters()
 
@@ -95,10 +93,6 @@ class SearchFragment : FileListFragment() {
         searchViewModel.previousSearch = binding.searchViewCard.searchView.text.toString()
         UiSettings(requireContext()).recentSearches = recentSearchesAdapter.searches
         super.onStop()
-    }
-
-    private fun configureFileListViewModel() {
-        fileListViewModel.sortType = SortType.RECENT
     }
 
     private fun configureFiltersAdapter() {

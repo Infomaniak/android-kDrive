@@ -33,7 +33,7 @@ class SortFilesBottomSheetAdapter(
     private val onItemClicked: (sortType: SortType) -> Unit,
 ) : Adapter<SortFilesViewHolder>() {
 
-    private val types by lazy { usage.types() }
+    private val types by lazy { usage.sortTypes() }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): SortFilesViewHolder {
         return SortFilesViewHolder(ItemSelectBottomSheetBinding.inflate(LayoutInflater.from(parent.context), parent, false))
@@ -48,38 +48,6 @@ class SortFilesBottomSheetAdapter(
     }
 
     override fun getItemCount() = types.size
-
-    private fun SortTypeUsage.types(): List<SortType> {
-        return when (this) {
-            SortTypeUsage.FILE_LIST -> SortType.entries.fileListTypes()
-            SortTypeUsage.TRASH -> SortType.entries.trashTypes()
-            SortTypeUsage.SEARCH -> searchTypes()
-        }
-    }
-
-    private fun List<SortType>.fileListTypes(): List<SortType> {
-        val forbiddenSortTypes = setOf(
-            SortType.OLDER_TRASHED,
-            SortType.RECENT_TRASHED,
-            SortType.LEAST_RELEVANT,
-            SortType.MOST_RELEVANT,
-        )
-        return filterNot(forbiddenSortTypes::contains)
-    }
-
-    private fun List<SortType>.trashTypes(): List<SortType> {
-        val forbiddenSortTypes = setOf(
-            SortType.OLDER,
-            SortType.RECENT,
-            SortType.LEAST_RELEVANT,
-            SortType.MOST_RELEVANT,
-        )
-        return filterNot(forbiddenSortTypes::contains)
-    }
-
-    private fun searchTypes(): List<SortType> {
-        return listOf(SortType.OLDER, SortType.RECENT, SortType.MOST_RELEVANT, SortType.LEAST_RELEVANT)
-    }
 
     class SortFilesViewHolder(val binding: ItemSelectBottomSheetBinding) : ViewHolder(binding.root)
 }
