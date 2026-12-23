@@ -226,6 +226,34 @@ class DocumentIdsTest {
     //region isChildOfVirtualContainer (B-#1)
 
     @Test
+    fun `nested id of another drive is refused under a drive root`() {
+        // Regression wave 2 #8: the drive boundary must be enforced, not only the prefix. The
+        // nested "Other@9" drive path resolves to drive 9, not to the granted drive 5.
+        assertFalse(
+            DocumentIds.isChildOfVirtualContainer(parentDocumentId = "1/Team@5/1", documentId = "1/Team@5/Other@9/42")
+        )
+    }
+
+    @Test
+    fun `nested id of another drive is refused under a My shares drive root`() {
+        assertFalse(
+            DocumentIds.isChildOfVirtualContainer(
+                parentDocumentId = "1/-1/Team@5/1",
+                documentId = "1/-1/Team@5/Other@9/42",
+            )
+        )
+    }
+
+    @Test
+    fun `malformed nested id is refused instead of crashing`() {
+        // The document id format is flat: "1/Team@5/100/42" is not a legitimate id, and
+        // resolving a drive from it must not crash the provider.
+        assertFalse(
+            DocumentIds.isChildOfVirtualContainer(parentDocumentId = "1/Team@5/1", documentId = "1/Team@5/100/42")
+        )
+    }
+
+    @Test
     fun `direct child of a drive root is accepted`() {
         // Regression B-#1: the root id itself must not be part of the tested prefix.
         assertTrue(DocumentIds.isChildOfVirtualContainer(parentDocumentId = "1/Team@5/1", documentId = "1/Team@5/42"))
