@@ -357,8 +357,20 @@ class CloudStorageProvider : DocumentsProvider() {
         }
 
         slotCursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to !synchronous)
-        notificationUri?.let { slotCursor.setNotificationUri(context?.contentResolver, it) }
-        return slotCursor
+
+        // The slot cursor is canonical (default projection) so it can serve any later requery.
+        // When the client asked for a different projection, the returned cursor must expose the
+        // requested columns in the requested order: serve a projected snapshot of the slot rows.
+        val useCanonicalCursor = projection == null || projection.contentEquals(DEFAULT_DOCUMENT_PROJECTION)
+        if (useCanonicalCursor) {
+            notificationUri?.let { slotCursor.setNotificationUri(context?.contentResolver, it) }
+            return slotCursor
+        }
+
+        cursor.restore(slotCursor)
+        cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to !synchronous)
+        notificationUri?.let { cursor.setNotificationUri(context?.contentResolver, it) }
+        return cursor
     }
 
     override fun isChildDocument(parentDocumentId: String, documentId: String): Boolean {
