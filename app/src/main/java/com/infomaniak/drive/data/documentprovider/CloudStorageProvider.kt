@@ -1107,7 +1107,14 @@ class CloudStorageProvider : DocumentsProvider() {
         // nothing is relocated when the old copy cannot be resolved (blank cached path), like
         // the in-app move flow (moveIfOfflineFileOrDelete).
         if (file.isOffline) {
-            val destinationFolder = newParent.getOfflineFile(context, userDrive.userId) ?: return
+            // A drive root's cached path can be blank and getRemotePath() skips generation for
+            // ROOT_ID, so newParent.getOfflineFile() would return null even though the target
+            // directory is well defined: the drive's offline directory itself.
+            val destinationFolder = if (newParent.id == Utils.ROOT_ID) {
+                IOFile(File.getOfflineFolder(context), "${userDrive.userId}/${newParent.driveId}")
+            } else {
+                newParent.getOfflineFile(context, userDrive.userId)
+            } ?: return
             storedFile?.renameTo(IOFile(destinationFolder.path, file.name))
         } else {
             storedFile?.apply { if (exists()) delete() }
