@@ -238,10 +238,7 @@ class CloudStorageProvider : DocumentsProvider() {
 
             // A synchronous client reads the returned cursor once: a partial listing would look
             // like an empty or truncated folder forever. Fail explicitly instead.
-            // Chrome OS keeps its historical tolerance for partially cached listings.
-            if (synchronous && !isChromeOs && listingContext.isRegularFolder) {
-                requireListingIsComplete(listingContext.fileFolderId, listingContext.userDrive)
-            }
+            if (synchronous) requireListingIsCompleteForSynchronousCaller(listingContext, slotCursor)
         } catch (exception: IllegalStateException) {
             // Do not leave a failed listing behind: the next query must rebuild it.
             notificationUri?.let { removeChildDocumentSlotIf(it, slotCursor) }
@@ -337,6 +334,7 @@ class CloudStorageProvider : DocumentsProvider() {
                 notificationUri = notificationUri,
                 cursor = cursor,
                 synchronous = synchronous,
+                listingContext = listingContext,
             )
         }
     }
@@ -359,16 +357,18 @@ class CloudStorageProvider : DocumentsProvider() {
                     withTimeoutOrNull(SYNC_LISTING_TIMEOUT_SECONDS * 1000L) { slotCursor.job.join() }
                         ?: throwCloudListingFailed("listing still in progress after $SYNC_LISTING_TIMEOUT_SECONDS seconds")
                 }
+                // join() also returns normally when the listing was cancelled (invalidated or
+                // superseded by another query), not only when it finished: its rows must never
+                // be served as complete.
+                if (slotCursor.job.isCancelled) throwCloudListingFailed("listing was cancelled")
+
+                // The waited listing may be an asynchronous one (DocumentsUI's listing of this
+                // folder): a partial result cannot be served as complete to a sync client.
+                requireListingIsCompleteForSynchronousCaller(listingContext, slotCursor)
             } catch (exception: IllegalStateException) {
                 // The failed slot would never complete: drop it so the next query rebuilds it.
                 removeChildDocumentSlotIf(notificationUri, slotCursor)
                 throw exception
-            }
-
-            // The waited listing may be an asynchronous one (DocumentsUI's listing of this
-            // folder): a partial result cannot be served as complete to a sync client.
-            if (!isChromeOs && listingContext.isRegularFolder) {
-                requireListingIsComplete(listingContext.fileFolderId, listingContext.userDrive)
             }
 
             SentryLog.i(TAG, "Restore cursor of the waited listing")
@@ -393,7 +393,19 @@ class CloudStorageProvider : DocumentsProvider() {
         notificationUri: Uri,
         cursor: DocumentCursor,
         synchronous: Boolean,
+        listingContext: FolderListingContext,
     ): Cursor {
+        // A finished job does not guarantee a complete listing: a later page can fail, leaving
+        // partial rows and an incomplete folder. A synchronous caller must not receive those rows
+        // as complete: validate the slot first and discard it on failure so a retry rebuilds it.
+        if (synchronous) {
+            try {
+                requireListingIsCompleteForSynchronousCaller(listingContext, slot.cursor)
+            } catch (exception: IllegalStateException) {
+                removeChildDocumentSlotIf(notificationUri, slot.cursor)
+                throw exception
+            }
+        }
         SentryLog.i(TAG, "Restore old cursor")
         cursor.restore(slot.cursor)
         cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to false)
@@ -442,7 +454,13 @@ class CloudStorageProvider : DocumentsProvider() {
                     FileController.getMySharedFiles(
                         userDrive = UserDrive(userId, driveId),
                         sortType = sortType,
-                        transaction = { files, _ -> slotCursor.addFiles(parentDocumentId)(files) })
+                        // The callback is invoked once per page, in order: the last value is the
+                        // listing's final outcome. A later-page failure invokes nothing, leaving
+                        // the previous (false) value in place.
+                        transaction = { files, isComplete ->
+                            slotCursor.isListingComplete = isComplete
+                            slotCursor.addFiles(parentDocumentId)(files)
+                        })
                 }
                 else -> slotCursor.launchListing(synchronous) {
                     FileController.getRealmInstance(userDrive).use { realm ->
@@ -1284,6 +1302,25 @@ class CloudStorageProvider : DocumentsProvider() {
         }
         if (folder?.isComplete != true && (failIfMissing || folder != null)) {
             throwCloudListingFailed("listing of folder $fileFolderId is incomplete")
+        }
+    }
+
+    /**
+     * A synchronous one-shot client must never receive rows presented as complete when the
+     * listing was partial or failed. Containers whose listing is driven differently (My Shares
+     * root tracks its outcome on the cursor) and Chrome OS keep their historical tolerance.
+     */
+    private fun requireListingIsCompleteForSynchronousCaller(listingContext: FolderListingContext, listingCursor: DocumentCursor) {
+        if (isChromeOs) return
+        when {
+            listingContext.isRegularFolder -> requireListingIsComplete(listingContext.fileFolderId, listingContext.userDrive)
+            listingContext.isSharedWithMeFolder -> requireListingIsComplete(
+                Utils.ROOT_ID,
+                UserDrive(AccountUtils.currentUserId, AccountUtils.currentDriveId, sharedWithMe = true),
+                failIfMissing = false,
+            )
+            listingContext.isMySharesRoot && !listingCursor.isListingComplete ->
+                throwCloudListingFailed("My Shares listing is incomplete")
         }
     }
 

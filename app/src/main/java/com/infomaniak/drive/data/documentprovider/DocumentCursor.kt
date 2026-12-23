@@ -38,6 +38,10 @@ class DocumentCursor(
     @Volatile
     var onClosed: (() -> Unit)? = null
 
+    /** Whether the listing currently filling (or having filled) this cursor produced a complete result. */
+    @Volatile
+    var isListingComplete: Boolean = true
+
     override fun getExtras(): Bundle {
         return _extras
     }
