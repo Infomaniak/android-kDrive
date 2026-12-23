@@ -37,6 +37,7 @@ import com.infomaniak.drive.data.models.UserDrive
 import com.infomaniak.drive.utils.AccountUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.DisplayName
@@ -46,6 +47,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestMethodOrder
 import java.io.File as IoFile
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
@@ -162,6 +164,7 @@ class SafReproTest {
                         notificationUri = cursor.notificationUri,
                         error = error,
                         elapsedMs = SystemClock.elapsedRealtime() - t0,
+                        columnNames = cursor.columnNames.toList(),
                     )
                     reportLine(
                         "[$label] ONE-SHOT uri=$uri count=${result.count} loading=$loading error=$error " +
@@ -246,6 +249,35 @@ class SafReproTest {
             field.isAccessible = true
             field.setBoolean(provider, value)
         }
+
+        /** Direct in-process queryChildDocuments call on [provider], like a same-process SAF client. */
+        fun queryChildDocumentsInProcess(provider: CloudStorageProvider, parentDocumentId: String, label: String): QueryResult {
+            val t0 = SystemClock.elapsedRealtime()
+            return try {
+                provider.queryChildDocuments(parentDocumentId, FULL_PROJECTION, /* sortOrder */ null as String?).use { cursor ->
+                    val extras: Bundle? = cursor.extras
+                    val loading = extras?.getBoolean(DocumentsContract.EXTRA_LOADING, false) ?: false
+                    val error = extras?.getString(DocumentsContract.EXTRA_ERROR)
+                    val names = ArrayList<String>()
+                    while (cursor.moveToNext()) {
+                        names.add(cursor.getString(cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)) ?: "?")
+                    }
+                    QueryResult(
+                        count = names.size,
+                        loading = loading,
+                        names = names,
+                        ids = emptyList(),
+                        notificationUri = cursor.notificationUri,
+                        error = error,
+                        elapsedMs = SystemClock.elapsedRealtime() - t0,
+                        columnNames = cursor.columnNames.toList(),
+                    )
+                }
+            } catch (e: Exception) {
+                reportLine("[$label] in-process queryChildDocuments THREW ${e::class.java.name}: ${e.message}")
+                QueryResult(-1, null, emptyList(), emptyList(), null, "${e::class.java.name}: ${e.message}", SystemClock.elapsedRealtime() - t0)
+            }
+        }
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -258,6 +290,34 @@ class SafReproTest {
         val rootsUri = DocumentsContract.buildRootsUri(AUTHORITY)
         val result = queryOnce(rootsUri, FULL_PROJECTION, "ROOTS")
         reportLine("ROOTS users count=${result.count}")
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // 095: fresh listing with a custom projection must expose exactly the requested columns
+    // (the fresh path used to return the canonical default-projection slot cursor).
+    // ---------------------------------------------------------------------------------------------
+    @Test
+    @Order(95)
+    @DisplayName("095 - fresh listing with custom projection: requested columns in requested order")
+    fun freshListingCustomProjection() {
+        val setup = obtainSetup() ?: run { assumeTrue(false, "no account connected"); return }
+        val uri = childrenUri(setup.parentDocId, setup.level1DocId)
+        val customProjection = arrayOf(
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+        )
+
+        val fresh = queryOnce(uri, customProjection, "95/fresh")
+        reportLine("95 fresh columns=${fresh.columnNames} count=${fresh.count} loading=${fresh.loading}")
+        Thread.sleep(1500)
+        val requery = queryOnce(uri, customProjection, "95/requery")
+        reportLine("95 requery columns=${requery.columnNames} count=${requery.count} loading=${requery.loading}")
+
+        assertTrue(fresh.columnNames == customProjection.toList(), "fresh columns=${fresh.columnNames}")
+        assertTrue(requery.columnNames == customProjection.toList(), "requery columns=${requery.columnNames}")
+        assertTrue(fresh.count >= 0, "fresh failed: ${fresh.error}")
+        assertTrue(requery.count == fresh.count, "fresh=${fresh.count} requery=${requery.count}")
+        reportLine("95 RESULT fresh=${fresh.count}rows requery=${requery.count}rows columnsOK=true")
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -482,6 +542,48 @@ class SafReproTest {
     }
 
     // ---------------------------------------------------------------------------------------------
+    // 096: concurrent synchronous queries on the same folder: the second caller must wait for the
+    // in-flight listing instead of receiving an empty loading cursor. Runs early so its folder's
+    // first listing of the session is cold enough that the second caller lands mid-listing.
+    // ---------------------------------------------------------------------------------------------
+    @Test
+    @Order(96)
+    @DisplayName("096 - concurrent synchronous queries on the same folder: no empty loading result")
+    fun concurrentSyncQueriesSameFolder() {
+        val setup = obtainSetup() ?: run { assumeTrue(false, "no account connected"); return }
+
+        val provider = CloudStorageProvider()
+        provider.attachInfo(context, ProviderInfo().apply {
+                    authority = AUTHORITY
+                    exported = true
+                    grantUriPermissions = true
+                    readPermission = "android.permission.MANAGE_DOCUMENTS"
+                    writePermission = "android.permission.MANAGE_DOCUMENTS"
+                })
+        setChromeOsField(provider, false)
+
+        val pool = Executors.newFixedThreadPool(2)
+        val t0 = SystemClock.elapsedRealtime()
+        val firstFuture = pool.submit<QueryResult> { queryChildDocumentsInProcess(provider, setup.level2DocId, "96/first") }
+        Thread.sleep(50)
+        val secondFuture = pool.submit<QueryResult> { queryChildDocumentsInProcess(provider, setup.level2DocId, "96/second") }
+        val first = firstFuture.get(120, TimeUnit.SECONDS)
+        val second = secondFuture.get(120, TimeUnit.SECONDS)
+        pool.shutdown()
+        reportLine(
+            "96 RESULT first=${first.count}rows/loading=${first.loading}/${first.elapsedMs}ms " +
+                    "second=${second.count}rows/loading=${second.loading}/${second.elapsedMs}ms " +
+                    "total=${SystemClock.elapsedRealtime() - t0}ms error1=${first.error} error2=${second.error}"
+        )
+        assertTrue(first.error == null, "first error=${first.error}")
+        assertTrue(second.error == null, "second error=${second.error}")
+        assertTrue(first.count > 0, "first count=${first.count}")
+        assertTrue(second.count > 0, "second count=${second.count}")
+        assertTrue(first.loading == false, "first loading=${first.loading}")
+        assertTrue(second.loading == false, "second loading=${second.loading}")
+    }
+
+    // ---------------------------------------------------------------------------------------------
     // 900: restore path with Cryptomator's reduced projection (expected provider-side crash).
     // Runs last: the cross-process restore crash kills the app process.
     // ---------------------------------------------------------------------------------------------
@@ -544,6 +646,7 @@ class QueryResult(
     val notificationUri: Uri?,
     val error: String?,
     val elapsedMs: Long,
+    val columnNames: List<String> = emptyList(),
 )
 
 class SafSetup private constructor(
