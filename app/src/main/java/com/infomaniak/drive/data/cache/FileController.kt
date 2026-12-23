@@ -161,13 +161,13 @@ object FileController {
         }
     }
 
-    fun generateAndSavePath(fileId: Int, userDrive: UserDrive): String {
+    fun generateAndSavePath(fileId: Int, driveId: Int, userDrive: UserDrive): String {
         return getRealmInstance(userDrive).use { realm ->
-            getFileById(realm, fileId)?.let { file ->
+            getFileProxyByUid(realm, fileId, driveId)?.let { file ->
                 file.path.ifEmpty {
                     val generatedPath = generatePath(file, userDrive)
                     if (generatedPath.isNotBlank()) {
-                        CoroutineScope(Dispatchers.IO).launch { savePath(userDrive, fileId, generatedPath) }
+                        CoroutineScope(Dispatchers.IO).launch { savePath(userDrive, fileId, driveId, generatedPath) }
                     }
                     generatedPath
                 }
@@ -175,11 +175,13 @@ object FileController {
         }
     }
 
-    private fun savePath(userDrive: UserDrive, fileId: Int, generatedPath: String) {
+    private fun savePath(userDrive: UserDrive, fileId: Int, driveId: Int, generatedPath: String) {
         getRealmInstance(userDrive).use { realm ->
-            getFileById(realm, fileId)?.let { file ->
+            getFileProxyByUid(realm, fileId, driveId)?.let { file ->
                 realm.executeTransaction {
-                    if (file.isValid) file.path = generatedPath
+                    // A concurrent move may have blanked the path since the generation: never
+                    // write a pre-move path back over a blanked one.
+                    if (file.isValid && file.path.isBlank()) file.path = generatedPath
                 }
             }
         }
