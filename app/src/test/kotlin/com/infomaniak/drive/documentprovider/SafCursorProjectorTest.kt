@@ -17,9 +17,13 @@
  */
 package com.infomaniak.drive.documentprovider
 
+import android.database.Cursor
 import android.provider.DocumentsContract
 import com.infomaniak.drive.data.documentprovider.SafCursorProjector
+import io.mockk.every
+import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
 /**
@@ -72,6 +76,25 @@ class SafCursorProjectorTest {
         val projected = SafCursorProjector.projectRow(sourceRow, listOf(size))
 
         assertEquals(listOf<Any?>(null), projected)
+    }
+
+    @Test
+    fun `readRow keeps null numeric values as null instead of reading them as zero`() {
+        val cursor = mockk<Cursor> {
+            every { getColumnIndex(name) } returns 0
+            every { getColumnIndex(size) } returns 1
+            every { getColumnIndex(lastModified) } returns 2
+            every { isNull(0) } returns false
+            every { isNull(1) } returns true
+            every { isNull(2) } returns true
+            every { getString(0) } returns "blob.bin"
+        }
+
+        val read = SafCursorProjector.readRow(cursor, listOf(name, size, lastModified))
+
+        assertEquals("blob.bin", read[name])
+        assertNull(read[size])
+        assertNull(read[lastModified])
     }
 
     @Test

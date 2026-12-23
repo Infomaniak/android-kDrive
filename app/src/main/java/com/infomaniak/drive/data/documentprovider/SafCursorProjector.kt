@@ -54,9 +54,14 @@ internal object SafCursorProjector {
     fun projectRow(cursor: Cursor, targetColumns: List<String>): List<Any?> =
         projectRow(readRow(cursor, targetColumns), targetColumns)
 
-    private fun readTypedValue(cursor: Cursor, index: Int, column: String): Any? = when (column) {
-        DocumentsContract.Document.COLUMN_FLAGS -> cursor.getInt(index)
-        DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED -> cursor.getLong(index)
-        else -> cursor.getString(index)
+    private fun readTypedValue(cursor: Cursor, index: Int, column: String): Any? {
+        // Typed getters on a null field return zero (size = 0 bytes, last modified = epoch,
+        // flags = 0), which would misrepresent unknown values as real ones: preserve nulls.
+        if (cursor.isNull(index)) return null
+        return when (column) {
+            DocumentsContract.Document.COLUMN_FLAGS -> cursor.getInt(index)
+            DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED -> cursor.getLong(index)
+            else -> cursor.getString(index)
+        }
     }
 }
