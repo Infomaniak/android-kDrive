@@ -245,6 +245,11 @@ class CloudStorageProvider : DocumentsProvider() {
                 if (notificationUri != null) {
                     removeChildDocumentSlot(notificationUri)
                     setChildDocumentSlot(notificationUri, slotCursor)
+                    // addFiles notifies while the listing is still running, so an observer that
+                    // re-queries right after may see an empty loading cursor without ever being
+                    // told the listing finished. Notify once when the job completes, including
+                    // for empty results.
+                    slotCursor.job.invokeOnCompletion { notifyChildDocumentsChanged(parentDocumentId) }
                 }
             }
             slot.job.isActive -> {
