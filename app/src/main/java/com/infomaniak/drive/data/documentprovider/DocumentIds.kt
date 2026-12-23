@@ -84,15 +84,6 @@ internal object DocumentIds {
         return documentId.startsWith("$parentDocumentId$SEPARATOR")
     }
 
-    /**
-     * True only when [childPath] is a strict descendant of [parentPath] among remote paths.
-     * Refuses blank paths: a path missing from the cache must never grant access by accident.
-     */
-    fun isStrictPathDescendant(childPath: String, parentPath: String): Boolean {
-        if (childPath.isBlank() || parentPath.isBlank() || childPath == parentPath) return false
-        return childPath.startsWith(parentPath.trimEnd('/') + SEPARATOR)
-    }
-
     fun computeDocumentType(documentId: String): CloudDocumentType {
         val userId = getUserId(documentId)
         if (documentId == userId) return CloudDocumentType.RootFolder
