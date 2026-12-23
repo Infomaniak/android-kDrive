@@ -58,6 +58,7 @@ import com.infomaniak.drive.data.cache.FolderFilesProvider
 import com.infomaniak.drive.data.models.File
 import com.infomaniak.drive.data.models.UploadFile
 import com.infomaniak.drive.data.models.UserDrive
+import com.infomaniak.drive.data.models.file.SpecialFolder.MyShares
 import com.infomaniak.drive.data.models.file.SpecialFolder.SharedWithMe
 import com.infomaniak.drive.utils.AccountUtils
 import com.infomaniak.drive.utils.CacheFileLocks
@@ -510,7 +511,15 @@ class CloudStorageProvider : DocumentsProvider() {
         // inside their subtree; otherwise SAF relationship checks can be bypassed.
         val parentDocumentType = computeDocumentType(parentDocumentId)
         if (parentDocumentType !is CloudDocumentType.FileOrFolder) {
-            return DocumentIds.isChildOfVirtualContainer(parentDocumentId, documentId)
+            if (!DocumentIds.isChildOfVirtualContainer(parentDocumentId, documentId)) return false
+            // A prefix match alone would let a My Shares tree grant serve every file of the
+            // drive, shared or not: the target must belong to the shared tree cached in the
+            // drive's realm.
+            return when (parentDocumentType) {
+                is CloudDocumentType.MySharesFolder, is CloudDocumentType.DriveFromMySharesFolder ->
+                    isDescendantOfMySharesTree(documentId)
+                else -> true
+            }
         }
 
         // Folder from a Drive
@@ -556,6 +565,42 @@ class CloudStorageProvider : DocumentsProvider() {
             }
 
             return@use isAncestorOf()
+        }
+    }
+
+    /**
+     * A My Shares tree grant must only serve documents that belong to the shared tree: the
+     * container's prefix checks accept any file of the drive, shared or not. Shared entries
+     * are cached per drive and re-parented onto the My Shares virtual root
+     * (SpecialFolder.MyShares.id), so membership is verified by walking the target's parent
+     * links up to a direct child of that root. Drive roots listed under the container are
+     * granted entries themselves. Unresolvable targets are refused instead of guessed.
+     */
+    private fun isDescendantOfMySharesTree(documentId: String): Boolean {
+        val fileId = runCatching { getFileIdFromDocumentId(documentId) }.getOrNull() ?: return false
+        val driveId = runCatching { getDriveFromDocId(documentId).id }.getOrNull() ?: return false
+        // Shared entries are cached per drive: a malformed or drive-less target cannot
+        // belong to the shared tree.
+        if (driveId <= 0) return false
+        // Drive roots are listed under the My Shares container itself.
+        if (fileId == Utils.ROOT_ID) return true
+
+        val userId = getUserId(documentId).toIntOrNull() ?: return false
+        return FileController.getRealmInstance(UserDrive(userId, driveId)).use { realm ->
+            val sharedRoot = FileController.getFileById(realm, MyShares.id) ?: return@use false
+            var current = FileController.getFileProxyByUid(realm, fileId, driveId) ?: return@use false
+            val visited = mutableSetOf(current.id)
+            repeat(MAX_ANCESTRY_DEPTH) {
+                // The backlink under the shared root is required: shared rows keep their real
+                // remote parentId even though they are listed by the shared root.
+                if (sharedRoot.children.where().equalTo(File::uid.name, current.uid).findFirst() != null) {
+                    return@use true
+                }
+                val parentId = current.parentId
+                if (parentId <= 0 || !visited.add(parentId)) return@use false
+                current = FileController.getFileProxyByUid(realm, parentId, driveId) ?: return@use false
+            }
+            false
         }
     }
 
