@@ -914,9 +914,22 @@ class CloudStorageProvider : DocumentsProvider() {
 
             // Detach the file from every previous parent before attaching it to its new one.
             file.localParent?.toList()?.forEach { parent -> parent.children.remove(file) }
+            val oldPath = file.path
             file.parentId = newParent.id
             // The remote path changed: reset it so it is regenerated from the new ancestors.
             file.path = ""
+            // Moving a directory also changes every descendant's remote path: blank the whole
+            // moved subtree's cached paths or a cached grandchild keeps being accepted under
+            // its pre-move ancestor. Scoped to this drive: paths repeat across drives of the
+            // same realm.
+            if (oldPath.isNotBlank()) {
+                realm.where(File::class.java)
+                    .equalTo(File::driveId.name, file.driveId)
+                    .beginsWith(File::path.name, oldPath)
+                    .notEqualTo(File::uid.name, file.uid)
+                    .findAll()
+                    .forEach { descendant -> descendant.path = "" }
+            }
             if (!newParent.children.contains(file)) newParent.children.add(file)
         }
     }
