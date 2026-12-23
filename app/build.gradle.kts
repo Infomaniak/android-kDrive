@@ -199,6 +199,7 @@ dependencies {
     implementation(core.infomaniak.core.ui.compose.materialthemefromxml)
     implementation(core.infomaniak.core.ui.view)
     implementation(core.infomaniak.core.ui.view.edgetoedge)
+    implementation(core.infomaniak.core.ui.view.loader)
     implementation(core.infomaniak.core.webview)
 
     implementation(core.kotlinx.serialization.json)

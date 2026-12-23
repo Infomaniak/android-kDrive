@@ -21,7 +21,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content">
 
-    <com.infomaniak.drive.views.LoaderTextView
+    <com.infomaniak.core.ui.view.loader.LoaderTextView
         android:id="@+id/title"
         style="@style/H2"
         android:layout_width="wrap_content"

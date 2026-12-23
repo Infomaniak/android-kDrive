@@ -33,7 +33,6 @@ import androidx.recyclerview.widget.RecyclerView.AdapterDataObserver
 import coil3.ImageLoader
 import coil3.imageLoader
 import com.google.android.material.card.MaterialCardView
-import com.infomaniak.drive.databinding.ItemLoadingBinding
 import com.infomaniak.core.ui.view.utils.toPx
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.models.AppSettings
@@ -41,6 +40,7 @@ import com.infomaniak.drive.data.models.File
 import com.infomaniak.drive.databinding.CardviewFileGridBinding
 import com.infomaniak.drive.databinding.CardviewFileListBinding
 import com.infomaniak.drive.databinding.CardviewFolderGridBinding
+import com.infomaniak.drive.databinding.ItemLoadingBinding
 import com.infomaniak.drive.ui.fileList.FileItemViewHolder.FileGridViewHolder
 import com.infomaniak.drive.ui.fileList.FileItemViewHolder.FileListViewHolder
 import com.infomaniak.drive.ui.fileList.FileItemViewHolder.FolderGridViewHolder

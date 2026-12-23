@@ -43,8 +43,4 @@
     <color name="bottomSheetBackgroundColor">@color/appBar</color>
     <color name="onBottomSheetBackgroundColor">@color/title</color>
     <color name="dragHandleColor">#cedae1</color>
-
-    <!-- Loader -->
-    <color name="loaderDefault">#D7D7D7</color>
-    <color name="loaderDarkerDefault">#B4B4B4</color>
 </resources>
