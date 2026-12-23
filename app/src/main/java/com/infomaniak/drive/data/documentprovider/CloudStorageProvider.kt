@@ -729,7 +729,7 @@ class CloudStorageProvider : DocumentsProvider() {
                     FileController.removeOrphanAndActivityFiles(realm)
 
                     // Refresh
-                    scheduleRefresh()
+                    scheduleRefresh(mutatedParentDocumentId(documentId, file) ?: currentParentDocumentId)
 
                 } else {
                     throw RuntimeException("Delete document failed")
@@ -752,7 +752,7 @@ class CloudStorageProvider : DocumentsProvider() {
 
                 if (apiResponse.isSuccess()) {
                     // Refresh
-                    scheduleRefresh()
+                    scheduleRefresh(mutatedParentDocumentId(documentId, file) ?: currentParentDocumentId)
 
                 } else {
                     throw RuntimeException("Rename document failed")
@@ -780,8 +780,8 @@ class CloudStorageProvider : DocumentsProvider() {
 
             if (apiResponse.isSuccess()) {
 
-                // Refresh
-                scheduleRefresh()
+                // Refresh the destination: the copy only touched the target folder.
+                scheduleRefresh(targetParentDocumentId)
 
                 return@use sourceDocumentId
             } else {
@@ -818,8 +818,9 @@ class CloudStorageProvider : DocumentsProvider() {
             if (apiResponse.isSuccess()) {
                 realm.executeTransaction { file.deleteFromRealm() }
 
-                // Refresh
+                // Refresh both folders: the file left the source and appeared in the target.
                 scheduleRefresh(sourceParentDocumentId)
+                scheduleRefresh(targetParentDocumentId)
 
                 return@use sourceDocumentId
 
@@ -841,8 +842,8 @@ class CloudStorageProvider : DocumentsProvider() {
 
             FileController.addFileTo(parentId, file, userDrive)
 
-            // Refresh
-            scheduleRefresh()
+            // Refresh the folder the new folder was created into.
+            scheduleRefresh(parentDocumentId)
 
             return createFileDocumentId(parentDocumentId, file.id)
         }
@@ -879,6 +880,9 @@ class CloudStorageProvider : DocumentsProvider() {
 
         if (apiResponse.isSuccess() && file != null) {
             FileController.addFileTo(parentFolderId, file, userDrive)
+
+            // Refresh the folder the new file was created into.
+            scheduleRefresh(parentDocumentId)
 
             createTempFile(getFileIdFromDocumentId(parentDocumentId), displayName)
 
@@ -986,8 +990,18 @@ class CloudStorageProvider : DocumentsProvider() {
         }
     }
 
-    private fun scheduleRefresh(sourceParentDocumentId: String? = currentParentDocumentId) {
-        sourceParentDocumentId?.let {
+    /**
+     * Builds the document id of the folder [file] was persisted into, so mutations refresh the
+     * folder they actually touched instead of the last browsed one. Returns null when [file]
+     * carries no usable parent id.
+     */
+    private fun mutatedParentDocumentId(documentId: String, file: File): String? {
+        if (file.parentId <= 0) return null
+        return documentId.substringBeforeLast(SEPARATOR) + SEPARATOR + file.parentId
+    }
+
+    private fun scheduleRefresh(parentDocumentId: String? = currentParentDocumentId) {
+        parentDocumentId?.let {
             synchronized(childDocumentSlotsLock) {
                 // Only this folder's slot must be dropped by the next query on it: unrelated
                 // in-flight listings keep running.
