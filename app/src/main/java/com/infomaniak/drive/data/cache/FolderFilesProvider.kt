@@ -366,7 +366,7 @@ object FolderFilesProvider {
         return FolderFilesProviderResult(
             folder = localFolderWithoutChildren,
             folderFiles = sortedFolderFiles,
-            isComplete = folderProxy?.isComplete == true,
+            isComplete = folderProxy.isComplete == true,
         )
     }
 

@@ -319,7 +319,10 @@ class CloudStorageProvider : DocumentsProvider() {
         parentDocumentId: String,
     ): Cursor? {
         return when {
-            slot == null || slot.isClosed -> {
+            // A slot is only ever registered under a non-null notification URI: including the
+            // URI in this condition guarantees it non-null in the branches below, which serve
+            // the slot directly instead of through null-safe accesses. No behavior change.
+            notificationUri == null || slot == null || slot.isClosed -> {
                 if (notificationUri != null) {
                     removeChildDocumentSlot(notificationUri)
                     setChildDocumentSlot(notificationUri, slotCursor)
@@ -342,7 +345,7 @@ class CloudStorageProvider : DocumentsProvider() {
                 SentryLog.i(TAG, "Restore old cursor")
                 cursor.restore(slot)
                 cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to false)
-                notificationUri?.let { cursor.setNotificationUri(context?.contentResolver, it) }
+                cursor.setNotificationUri(context?.contentResolver, notificationUri)
                 cursor
             }
         }
@@ -350,7 +353,7 @@ class CloudStorageProvider : DocumentsProvider() {
 
     private fun inFlightChildDocumentSlotCursor(
         slot: DocumentCursor,
-        notificationUri: Uri?,
+        notificationUri: Uri,
         cursor: DocumentCursor,
         synchronous: Boolean,
         listingContext: FolderListingContext,
@@ -367,7 +370,7 @@ class CloudStorageProvider : DocumentsProvider() {
                 }
             } catch (exception: IllegalStateException) {
                 // The failed slot would never complete: drop it so the next query rebuilds it.
-                notificationUri?.let { removeChildDocumentSlot(it) }
+                removeChildDocumentSlot(notificationUri)
                 throw exception
             }
 
@@ -380,7 +383,7 @@ class CloudStorageProvider : DocumentsProvider() {
             SentryLog.i(TAG, "Restore cursor of the waited listing")
             cursor.restore(slot)
             cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to false)
-            notificationUri?.let { cursor.setNotificationUri(context?.contentResolver, it) }
+            cursor.setNotificationUri(context?.contentResolver, notificationUri)
             return cursor
         }
 
@@ -388,7 +391,7 @@ class CloudStorageProvider : DocumentsProvider() {
         // answer "complete" with an empty cursor, serve the progressive empty cursor.
         SentryLog.i(TAG, "Query on a still loading slot")
         cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to true)
-        notificationUri?.let { cursor.setNotificationUri(context?.contentResolver, it) }
+        cursor.setNotificationUri(context?.contentResolver, notificationUri)
         return cursor
     }
 
