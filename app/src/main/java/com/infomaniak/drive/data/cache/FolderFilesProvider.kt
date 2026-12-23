@@ -209,7 +209,10 @@ object FolderFilesProvider {
 
         transaction(folderFilesProviderResult?.folderFiles ?: arrayListOf())
 
-        if (folderFilesProviderResult?.isComplete == false) getCloudStorageFiles(
+        // A local fallback answers the first page from the cache: it never carries the remote
+        // cursor, so recursing on it would fetch page 1 again and append duplicate rows.
+        val isRemotePageIncomplete = folderFilesProviderResult?.let { !it.isComplete && !it.isLocalFallback } == true
+        if (isRemotePageIncomplete) getCloudStorageFiles(
             realm = realm,
             folderId = folderId,
             userDrive = userDrive,
@@ -367,6 +370,7 @@ object FolderFilesProvider {
             folder = localFolderWithoutChildren,
             folderFiles = sortedFolderFiles,
             isComplete = folderProxy.isComplete == true,
+            isLocalFallback = true,
         )
     }
 
@@ -509,6 +513,7 @@ object FolderFilesProvider {
         val folderFiles: ArrayList<File>,
         val isComplete: Boolean,
         val cursor: String? = null,
+        val isLocalFallback: Boolean = false,
     )
 
     enum class SourceRestrictionType {
