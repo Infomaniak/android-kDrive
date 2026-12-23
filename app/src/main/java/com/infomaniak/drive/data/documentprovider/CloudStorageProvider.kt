@@ -927,9 +927,17 @@ class CloudStorageProvider : DocumentsProvider() {
             val file = FileController.getFileProxyByUid(realm, fileId, userDrive.driveId) ?: throw fileNotFoundException
 
             val targetParentFileId = getFileIdFromDocumentId(targetParentDocumentId)
-            val targetParentDriveId = createUserDrive(targetParentDocumentId).driveId
+            val targetParentUserDrive = createUserDrive(targetParentDocumentId)
+
+            // moveFile only sends the destination's numeric id under the source drive: a target
+            // cached under another user or drive could collide with an unrelated same-id folder.
+            // Refuse the move before resolving the target or calling the API.
+            if (!DocumentIds.isSameUserAndDrive(userDrive, targetParentUserDrive)) {
+                throw fileNotFoundException
+            }
             val targetParentFile =
-                FileController.getFileProxyByUid(realm, targetParentFileId, targetParentDriveId) ?: throw fileNotFoundException
+                FileController.getFileProxyByUid(realm, targetParentFileId, targetParentUserDrive.driveId)
+                    ?: throw fileNotFoundException
 
             val apiResponse = ApiRepository.moveFile(file, targetParentFile)
 

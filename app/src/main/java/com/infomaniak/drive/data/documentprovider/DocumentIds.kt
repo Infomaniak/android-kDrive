@@ -60,6 +60,14 @@ internal object DocumentIds {
     fun comeFromSharedWithMe(documentId: String): Boolean =
         documentId.split(SEPARATOR).getOrNull(1) == SHARED_WITHME_FOLDER_ID.toString()
 
+    /**
+     * True when both drives belong to the same user and drive id, ignoring the shared-with-me
+     * flag: the API scopes requests by user and drive only, so two drives with different flags
+     * but the same ids target the same remote drive.
+     */
+    fun isSameUserAndDrive(left: UserDrive, right: UserDrive): Boolean =
+        left.userId == right.userId && left.driveId == right.driveId
+
     fun isSharedUri(documentId: String): Boolean = documentId.matches(SHARED_URI_REGEX)
 
     fun createFileDocumentId(parentDocumentId: String, fileId: Int, parent: String? = null): String {
