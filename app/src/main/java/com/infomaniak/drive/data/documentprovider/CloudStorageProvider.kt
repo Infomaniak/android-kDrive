@@ -911,7 +911,7 @@ class CloudStorageProvider : DocumentsProvider() {
             if (apiResponse.isSuccess()) {
                 // Update the local entry instead of deleting it: removing the file would break
                 // SAF relationship checks (isChildDocument) until the next listing refresh.
-                moveFileLocally(realm, file, targetParentFile)
+                moveFileLocally(realm, file, targetParentFile, userDrive)
 
                 // Refresh both folders: the file left the source and appeared in the target.
                 scheduleRefresh(sourceParentDocumentId)
@@ -925,7 +925,15 @@ class CloudStorageProvider : DocumentsProvider() {
         }
     }
 
-    private fun moveFileLocally(realm: Realm, file: File, newParent: File) {
+    private fun moveFileLocally(realm: Realm, file: File, newParent: File, userDrive: UserDrive) {
+        val context = context ?: return
+
+        // Capture the on-disk location before the transaction updates the cached path: an
+        // offline file's copy lives in a folder derived from its old remote path and must
+        // follow the move. The target folder's path is resolved after the transaction so it
+        // reflects the new location, like the in-app move flow does.
+        val storedFile = file.getStoredFile(context, userDrive)
+
         realm.executeTransaction {
             if (!file.isValid || !newParent.isValid) return@executeTransaction
 
@@ -954,6 +962,18 @@ class CloudStorageProvider : DocumentsProvider() {
                     .forEach { descendant -> descendant.path = "" }
             }
             if (!newParent.children.contains(file)) newParent.children.add(file)
+        }
+
+        // Relocate the on-disk copy after the cached location changed, otherwise an offline
+        // file would be looked up under its new path while its data still sits at the old one.
+        // Renaming a moved directory's offline folder relocates its whole subtree on disk;
+        // nothing is relocated when the old copy cannot be resolved (blank cached path), like
+        // the in-app move flow (moveIfOfflineFileOrDelete).
+        if (file.isOffline) {
+            val destinationFolder = newParent.getOfflineFile(context, userDrive.userId) ?: return
+            storedFile?.renameTo(IOFile(destinationFolder.path, file.name))
+        } else {
+            storedFile?.apply { if (exists()) delete() }
         }
     }
 
