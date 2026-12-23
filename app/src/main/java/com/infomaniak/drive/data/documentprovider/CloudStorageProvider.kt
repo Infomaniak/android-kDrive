@@ -626,15 +626,26 @@ class CloudStorageProvider : DocumentsProvider() {
 
         try {
             cursor.launchListing(synchronous) {
-                FileController.cloudStorageSearch(userDrive, query, onResponse = { files ->
-                    cursor.job.ensureActive()
-                    files.forEach { file ->
-                        cursor.addFile(file, createFileDocumentId(parentDocumentId, file.id))
+                try {
+                    FileController.cloudStorageSearch(userDrive, query, onResponse = { files ->
                         cursor.job.ensureActive()
+                        files.forEach { file ->
+                            cursor.addFile(file, createFileDocumentId(parentDocumentId, file.id))
+                            cursor.job.ensureActive()
+                        }
+                        // Notify even for an empty result set so that observing clients are always updated.
+                        context?.contentResolver?.notifyChange(uri, null)
+                    })
+                } catch (exception: IllegalStateException) {
+                    // An asynchronous listing fails inside its coroutine, outside the caller's
+                    // try/catch below: drop the cached state here as well so a requery reruns
+                    // the search instead of restoring the failed partial rows.
+                    if (oldSearchCursor === cursor) {
+                        oldSearchUri = null
+                        oldSearchCursor = null
                     }
-                    // Notify even for an empty result set so that observing clients are always updated.
-                    context?.contentResolver?.notifyChange(uri, null)
-                })
+                    throw exception
+                }
             }
         } catch (exception: IllegalStateException) {
             // The search failed after its state was cached: drop it, when it still belongs to
