@@ -211,22 +211,19 @@ class CloudStorageProvider : DocumentsProvider() {
 
         SentryLog.d(TAG, "queryChildDocuments(), parentDocumentId=$parentDocumentId, sort=$sortOrder, synchronous=$synchronous")
 
-        if (needRefresh) {
-            clearChildDocumentSlots()
-            needRefresh = false
-        }
-
         // Whatever the slot state (fresh, still loading or already completed), this client is now
         // looking at this folder: searches and default mutation refreshes must always target it.
         currentParentDocumentId = parentDocumentId
+
+        // A mutation only invalidates the folder it touched: drop this folder's slot if it was
+        // invalidated, and leave unrelated in-flight listings (other folders) running.
+        notificationUri?.let { dropInvalidatedChildDocumentSlot(it, parentDocumentId) }
 
         // Parsed before the slot handling: deciding what a synchronous caller gets from an
         // in-flight slot depends on the kind of folder being listed.
         val listingContext = parseFolderListingContext(parentDocumentId, sortOrder)
 
-        val slot = notificationUri?.let { getChildDocumentSlot(it) }
         val servedCursor = existingChildDocumentSlotCursor(
-            slot = slot,
             notificationUri = notificationUri,
             slotCursor = slotCursor,
             cursor = cursor,
@@ -247,7 +244,7 @@ class CloudStorageProvider : DocumentsProvider() {
             }
         } catch (exception: IllegalStateException) {
             // Do not leave a failed listing behind: the next query must rebuild it.
-            notificationUri?.let { removeChildDocumentSlot(it) }
+            notificationUri?.let { removeChildDocumentSlotIf(it, slotCursor) }
             throw exception
         }
 
@@ -310,7 +307,6 @@ class CloudStorageProvider : DocumentsProvider() {
      * slot cursor is then registered under [notificationUri] for that listing).
      */
     private fun existingChildDocumentSlotCursor(
-        slot: DocumentCursor?,
         notificationUri: Uri?,
         slotCursor: DocumentCursor,
         cursor: DocumentCursor,
@@ -318,46 +314,36 @@ class CloudStorageProvider : DocumentsProvider() {
         listingContext: FolderListingContext,
         parentDocumentId: String,
     ): Cursor? {
+        // Slots only ever exist under a non-null notification URI: without one there is nothing
+        // to claim and no way to register a fresh listing.
+        val slot = notificationUri?.let {
+            claimChildDocumentSlot(it, slotCursor, parentDocumentId) { notifyChildDocumentsChanged(parentDocumentId) }
+        } ?: return null
         return when {
-            // A slot is only ever registered under a non-null notification URI: including the
-            // URI in this condition guarantees it non-null in the branches below, which serve
-            // the slot directly instead of through null-safe accesses. No behavior change.
-            notificationUri == null || slot == null || slot.isClosed -> {
-                if (notificationUri != null) {
-                    removeChildDocumentSlot(notificationUri)
-                    setChildDocumentSlot(notificationUri, slotCursor)
-                    // addFiles notifies while the listing is still running, so an observer that
-                    // re-queries right after may see an empty loading cursor without ever being
-                    // told the listing finished. Notify once when the job completes, including
-                    // for empty results.
-                    slotCursor.job.invokeOnCompletion { notifyChildDocumentsChanged(parentDocumentId) }
-                }
-                null
-            }
-            slot.job.isActive -> inFlightChildDocumentSlotCursor(
+            slot.cursor.job.isActive -> inFlightChildDocumentSlotCursor(
                 slot = slot,
                 notificationUri = notificationUri,
                 cursor = cursor,
                 synchronous = synchronous,
                 listingContext = listingContext,
             )
-            else -> {
-                SentryLog.i(TAG, "Restore old cursor")
-                cursor.restore(slot)
-                cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to false)
-                cursor.setNotificationUri(context?.contentResolver, notificationUri)
-                cursor
-            }
+            else -> completedChildDocumentSlotCursor(
+                slot = slot,
+                notificationUri = notificationUri,
+                cursor = cursor,
+                synchronous = synchronous,
+            )
         }
     }
 
     private fun inFlightChildDocumentSlotCursor(
-        slot: DocumentCursor,
+        slot: ChildDocumentSlot,
         notificationUri: Uri,
         cursor: DocumentCursor,
         synchronous: Boolean,
         listingContext: FolderListingContext,
     ): Cursor {
+        val slotCursor = slot.cursor
         if (synchronous) {
             // A synchronous client must not walk away from an in-flight listing with an
             // empty folder: it waits for the running listing to finish, then serves its
@@ -365,12 +351,12 @@ class CloudStorageProvider : DocumentsProvider() {
             SentryLog.i(TAG, "Synchronous query waiting for an in-flight listing")
             try {
                 runBlocking {
-                    withTimeoutOrNull(SYNC_LISTING_TIMEOUT_SECONDS * 1000L) { slot.job.join() }
+                    withTimeoutOrNull(SYNC_LISTING_TIMEOUT_SECONDS * 1000L) { slotCursor.job.join() }
                         ?: throwCloudListingFailed("listing still in progress after $SYNC_LISTING_TIMEOUT_SECONDS seconds")
                 }
             } catch (exception: IllegalStateException) {
                 // The failed slot would never complete: drop it so the next query rebuilds it.
-                removeChildDocumentSlot(notificationUri)
+                removeChildDocumentSlotIf(notificationUri, slotCursor)
                 throw exception
             }
 
@@ -381,7 +367,7 @@ class CloudStorageProvider : DocumentsProvider() {
             }
 
             SentryLog.i(TAG, "Restore cursor of the waited listing")
-            cursor.restore(slot)
+            cursor.restore(slotCursor)
             cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to false)
             cursor.setNotificationUri(context?.contentResolver, notificationUri)
             return cursor
@@ -391,6 +377,19 @@ class CloudStorageProvider : DocumentsProvider() {
         // answer "complete" with an empty cursor, serve the progressive empty cursor.
         SentryLog.i(TAG, "Query on a still loading slot")
         cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to true)
+        cursor.setNotificationUri(context?.contentResolver, notificationUri)
+        return cursor
+    }
+
+    private fun completedChildDocumentSlotCursor(
+        slot: ChildDocumentSlot,
+        notificationUri: Uri,
+        cursor: DocumentCursor,
+        synchronous: Boolean,
+    ): Cursor {
+        SentryLog.i(TAG, "Restore old cursor")
+        cursor.restore(slot.cursor)
+        cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to false)
         cursor.setNotificationUri(context?.contentResolver, notificationUri)
         return cursor
     }
@@ -953,7 +952,11 @@ class CloudStorageProvider : DocumentsProvider() {
 
     private fun scheduleRefresh(sourceParentDocumentId: String? = currentParentDocumentId) {
         sourceParentDocumentId?.let {
-            needRefresh = true
+            synchronized(childDocumentSlotsLock) {
+                // Only this folder's slot must be dropped by the next query on it: unrelated
+                // in-flight listings keep running.
+                invalidatedParents.add(it)
+            }
             // Mutation refreshes must reach every cursor shape a client may observe: cursors now
             // observe tree-rooted children URIs, not only the plain one notified before.
             notifyChildDocumentsChanged(it)
@@ -1289,39 +1292,81 @@ class CloudStorageProvider : DocumentsProvider() {
         private const val MAX_CHILD_DOCUMENT_SLOTS = 8
         private const val SYNC_LISTING_TIMEOUT_SECONDS = 30L
         private const val MAX_ANCESTOR_NOTIFICATION_DEPTH = 20
-        private val childDocumentSlots = LinkedHashMap<Uri, DocumentCursor>()
+        private val childDocumentSlots = LinkedHashMap<Uri, ChildDocumentSlot>()
         private val childDocumentSlotsLock = Any()
         private val syncListingExecutor = Executors.newCachedThreadPool { runnable ->
             Thread(runnable, "CloudStorageProvider-sync-listing")
         }
 
-        private fun getChildDocumentSlot(uri: Uri): DocumentCursor? = synchronized(childDocumentSlotsLock) {
-            childDocumentSlots[uri]
-        }
+        /** A folder listing slot: its serving cursor and the folder it lists (for targeted invalidation). */
+        private data class ChildDocumentSlot(
+            val cursor: DocumentCursor,
+            val parentDocumentId: String,
+        )
 
-        private fun setChildDocumentSlot(uri: Uri, cursor: DocumentCursor) = synchronized(childDocumentSlotsLock) {
-            childDocumentSlots[uri] = cursor
-            if (childDocumentSlots.size > MAX_CHILD_DOCUMENT_SLOTS) {
-                // Evict the oldest completed listing first; fall back to the oldest slot otherwise.
-                val slotToEvict = childDocumentSlots.entries.firstOrNull { !it.value.job.isActive }
-                    ?: childDocumentSlots.entries.first()
-                childDocumentSlots.remove(slotToEvict.key)?.cancelJob()
+        /**
+         * Atomically looks up an existing, non-closed slot for [uri] or registers [slotCursor] as
+         * the new slot for a fresh listing, so two simultaneous cold queries cannot both claim
+         * the same folder and launch listings. Returns the existing slot, or null when
+         * [slotCursor] was registered and the caller must start the listing.
+         */
+        private fun claimChildDocumentSlot(
+            uri: Uri,
+            slotCursor: DocumentCursor,
+            parentDocumentId: String,
+            onListingCompleted: () -> Unit,
+        ): ChildDocumentSlot? {
+            val existing = synchronized(childDocumentSlotsLock) {
+                childDocumentSlots[uri]?.takeUnless { it.cursor.isClosed } ?: run {
+                    childDocumentSlots[uri] = ChildDocumentSlot(slotCursor, parentDocumentId)
+                    evictOldestChildDocumentSlotIfNeeded()
+                    null
+                }
             }
+            if (existing == null) {
+                // addFiles notifies while the listing is still running, so an observer that
+                // re-queries right after may see an empty loading cursor without ever being
+                // told the listing finished. Notify once when the listing completes, including
+                // for empty results.
+                slotCursor.job.invokeOnCompletion { onListingCompleted() }
+            }
+            return existing
         }
 
-        private fun removeChildDocumentSlot(uri: Uri) = synchronized(childDocumentSlotsLock) {
-            childDocumentSlots.remove(uri)
+        /** Must be called under [childDocumentSlotsLock]. */
+        private fun evictOldestChildDocumentSlotIfNeeded() {
+            if (childDocumentSlots.size <= MAX_CHILD_DOCUMENT_SLOTS) return
+            // Evict the oldest completed listing first; fall back to the oldest slot otherwise.
+            val slotToEvict = childDocumentSlots.entries.firstOrNull { !it.value.cursor.job.isActive }
+                ?: childDocumentSlots.entries.first()
+            childDocumentSlots.remove(slotToEvict.key)?.cursor?.cancelJob()
         }
 
-        private fun clearChildDocumentSlots() = synchronized(childDocumentSlotsLock) {
-            childDocumentSlots.values.forEach { it.cancelJob() }
-            childDocumentSlots.clear()
+        /** Only removes the slot when it still serves [expected]'s listing, so a failed query cannot drop another query's slot. */
+        private fun removeChildDocumentSlotIf(uri: Uri, expected: DocumentCursor): Boolean =
+            synchronized(childDocumentSlotsLock) {
+                if (childDocumentSlots[uri]?.cursor === expected) childDocumentSlots.remove(uri) != null else false
+            }
+
+        /**
+         * Drops [parentDocumentId]'s slot if a mutation invalidated it since the last query on
+         * this folder. Invalidation is tracked per folder, so unrelated in-flight listings
+         * (other folders) keep running.
+         */
+        private fun dropInvalidatedChildDocumentSlot(uri: Uri, parentDocumentId: String) {
+            synchronized(childDocumentSlotsLock) {
+                if (invalidatedParents.remove(parentDocumentId)) {
+                    childDocumentSlots.remove(uri)?.cursor?.cancelJob()
+                }
+            }
         }
 
         private var oldSearchUri: Uri? = null
         private var oldSearchCursor: DocumentCursor? = null
 
-        private var needRefresh: Boolean = false
+        // Folder document ids whose slots must be dropped by the next query on them, guarded by
+        // [childDocumentSlotsLock].
+        private val invalidatedParents = mutableSetOf<String>()
 
         private val syncPermissionNotifId = UUID.randomUUID().hashCode()
 
