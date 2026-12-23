@@ -1046,11 +1046,26 @@ class CloudStorageProvider : DocumentsProvider() {
         // A directory move must also relocate the offline copies of its descendants: folders
         // are never offline themselves (bulk downloads skip directories), so the relocation
         // below never runs for a directory move. Capture the offline leaves and their on-disk
-        // location before the transaction blanks their cached paths.
+        // location before the transaction blanks their cached paths. Descendants unreachable
+        // through cached children links (an interrupted paginated refresh clears the parent's
+        // children without deleting the omitted rows) are still caught by their cached path.
         val offlineDescendants = mutableListOf<Pair<File, IOFile?>>()
         if (file.isFolder()) {
-            collectOfflineDescendants(file, mutableSetOf(file.uid)) { descendant ->
+            val visited = mutableSetOf(file.uid)
+            collectOfflineDescendants(file, visited) { descendant ->
                 offlineDescendants.add(descendant to descendant.getOfflineFile(context, userDrive.userId))
+            }
+            file.path.takeIf { it.isNotBlank() }?.let { oldPath ->
+                realm.where(File::class.java)
+                    .equalTo(File::driveId.name, file.driveId)
+                    .beginsWith(File::path.name, "$oldPath/")
+                    .equalTo(File::isOffline.name, true)
+                    .findAll()
+                    .forEach { descendant ->
+                        if (visited.add(descendant.uid)) {
+                            offlineDescendants.add(descendant to descendant.getOfflineFile(context, userDrive.userId))
+                        }
+                    }
             }
         }
 
