@@ -286,4 +286,48 @@ class DocumentIdsTest {
     }
 
     //endregion
+
+    //region isSameUserAndDrive (move target guard)
+
+    @Test
+    fun `same user and drive match`() {
+        assertTrue(
+            DocumentIds.isSameUserAndDrive(
+                left = UserDrive(userId = 1, driveId = 5),
+                right = UserDrive(userId = 1, driveId = 5),
+            )
+        )
+    }
+
+    @Test
+    fun `different drive ids do not match`() {
+        assertFalse(
+            DocumentIds.isSameUserAndDrive(
+                left = UserDrive(userId = 1, driveId = 5),
+                right = UserDrive(userId = 1, driveId = 9),
+            )
+        )
+    }
+
+    @Test
+    fun `different user ids do not match`() {
+        assertFalse(
+            DocumentIds.isSameUserAndDrive(
+                left = UserDrive(userId = 1, driveId = 5),
+                right = UserDrive(userId = 2, driveId = 5),
+            )
+        )
+    }
+
+    @Test
+    fun `shared-with-me flag does not affect the match`() {
+        assertTrue(
+            DocumentIds.isSameUserAndDrive(
+                left = UserDrive(userId = 1, driveId = 5, sharedWithMe = true),
+                right = UserDrive(userId = 1, driveId = 5, sharedWithMe = false),
+            )
+        )
+    }
+
+    //endregion
 }
