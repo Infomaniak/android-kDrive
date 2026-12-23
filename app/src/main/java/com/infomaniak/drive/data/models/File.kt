@@ -444,7 +444,34 @@ open class File(
         // EXTENSION("asc", "extension", R.string.sortExtension), // TODO: Awaiting API
     }
 
-    enum class SortTypeUsage { FILE_LIST, TRASH, SEARCH }
+    enum class SortTypeUsage {
+        FILE_LIST,
+        TRASH,
+        SEARCH;
+
+        fun sortTypes(): List<SortType> = when (this) {
+            FILE_LIST -> SortType.entries.filterNot {
+                it in setOf(
+                    SortType.OLDER_TRASHED,
+                    SortType.RECENT_TRASHED,
+                    SortType.LEAST_RELEVANT,
+                    SortType.MOST_RELEVANT,
+                )
+            }
+            TRASH -> SortType.entries.filterNot {
+                it in setOf(SortType.OLDER, SortType.RECENT, SortType.LEAST_RELEVANT, SortType.MOST_RELEVANT)
+            }
+            SEARCH -> listOf(SortType.OLDER, SortType.RECENT, SortType.MOST_RELEVANT, SortType.LEAST_RELEVANT)
+        }
+
+        fun defaultSortType(): SortType = when (this) {
+            FILE_LIST -> SortType.NAME_AZ
+            SEARCH -> SortType.RECENT
+            TRASH -> SortType.RECENT_TRASHED
+        }
+
+        fun accepts(sortType: SortType): Boolean = sortType in sortTypes()
+    }
 
     @Parcelize
     enum class FolderPermission(
