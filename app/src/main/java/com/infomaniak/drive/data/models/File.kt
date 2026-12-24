@@ -45,6 +45,9 @@ import com.infomaniak.drive.utils.Utils.ROOT_ID
 import com.infomaniak.drive.utils.downloadFile
 import com.infomaniak.drive.utils.isUrlFile
 import com.infomaniak.drive.utils.isWeblocFile
+import com.infomaniak.drive.utils.publicShareCachePath
+import com.infomaniak.drive.utils.resolveContainedFile
+import com.infomaniak.drive.utils.resolveContainedPath
 import com.infomaniak.drive.utils.serialization.FileSerializer
 import io.realm.RealmList
 import io.realm.RealmObject
@@ -60,6 +63,7 @@ import kotlinx.parcelize.Parcelize
 import kotlinx.parcelize.WriteWith
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import java.io.IOException
 import java.util.Date
 
 /** Decoded through [FileSerializer], which only reads the API properties and derives [uid] once the payload is read. */
@@ -285,16 +289,21 @@ open class File(
 
     fun getOfflineFile(context: Context, userId: Int = AccountUtils.currentUserId): IOFile? {
         val userDrive = UserDrive(userId, driveId)
-        val rootFolder = IOFile(getOfflineFolder(context), "${userId}/$driveId")
         val path = getRemotePath(userDrive)
+        if (path.isEmpty() && (id != ROOT_ID || !isFolder())) return null
 
-        if (path.isEmpty()) return null
-
-        val child = if (isFolder()) path else path.substringBeforeLast("/")
-        val folder = IOFile(rootFolder, child)
+        val storageFolder = context.externalMediaDirs?.firstOrNull() ?: context.filesDir
+        val offlineDirectory = context.getString(R.string.EXPOSED_OFFLINE_DIR)
+        val rootFolder = storageFolder.resolveContainedPath("$offlineDirectory/$userId/$driveId") ?: return null
+        val child = if (isFolder()) path else path.substringBeforeLast("/", missingDelimiterValue = "")
+        val folder = when {
+            child.isEmpty() || isFolder() && child == "/" -> rootFolder
+            else -> rootFolder.resolveContainedPath(child) ?: return null
+        }
+        val outputFile = if (isFolder()) folder else folder.resolveContainedFile(name) ?: return null
 
         if (!folder.exists()) folder.mkdirs()
-        return if (isFolder()) folder else IOFile(folder, name)
+        return outputFile
     }
 
     fun getCacheFile(context: Context, userDrive: UserDrive = UserDrive()): IOFile {
@@ -309,9 +318,14 @@ open class File(
     }
 
     private fun getPublicShareCache(context: Context): IOFile {
-        val folder = IOFile(context.filesDir, context.getString(R.string.EXPOSED_PUBLIC_SHARE_DIR))
+        val folder = context.filesDir.resolveContainedPath(context.getString(R.string.EXPOSED_PUBLIC_SHARE_DIR))
+            ?: throw IOException("Invalid public share cache folder")
         if (!folder.exists()) folder.mkdirs()
-        return IOFile(folder, name)
+
+        val relativePath = publicShareCachePath(driveId, publicShareUuid, id, name)
+        val cacheFile = folder.resolveContainedPath(relativePath) ?: throw IOException("Invalid public share cache path")
+        if (!cacheFile.parentFile.exists()) cacheFile.parentFile.mkdirs()
+        return folder.resolveContainedPath(relativePath) ?: throw IOException("Invalid public share cache path")
     }
 
     fun isDisabled(): Boolean {
@@ -519,7 +533,7 @@ open class File(
             when {
                 isPublicShared -> getPublicShareCache(context)
                 isOnlyOfficePreview() -> getConvertedPdfCache(context, userDrive)
-                isOffline -> getOfflineFile(context, userDrive.userId)!!
+                isOffline -> getOfflineFile(context, userDrive.userId) ?: getCacheFile(context, userDrive)
                 else -> getCacheFile(context, userDrive)
             }
         }

@@ -17,6 +17,9 @@
  */
 package com.infomaniak.drive.utils
 
+import java.io.IOException
+import java.security.MessageDigest
+
 /**
  * Reduces a file name received from outside the app (display names shared through
  * ACTION_SEND intents, subject lines, user rename dialogs...) to a single safe path component:
@@ -29,5 +32,55 @@ package com.infomaniak.drive.utils
 fun String?.toSafeFileName(): String? {
     if (isNullOrBlank()) return null
     val fileName = trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\')
-    return fileName.takeUnless { it.isBlank() || it == "." || it == ".." }
+    return fileName.takeIf { it.isSafePathSegment() }
+}
+
+private fun String.isSafePathSegment(): Boolean {
+    return isNotBlank() && this != "." && this != ".." && none { it == '/' || it == '\\' || it == '\u0000' }
+}
+
+private fun String.isSafeRelativePath(): Boolean {
+    if (isBlank() || contains('\\') || contains('\u0000')) return false
+
+    val relativePath = removePrefix("/")
+    if (relativePath.isEmpty() || relativePath.startsWith("/")) return false
+
+    return relativePath.split('/').all { it.isSafePathSegment() }
+}
+
+/**
+ * Resolves a child without allowing traversal, absolute-path tricks, or an existing symlink to escape [this] directory.
+ */
+internal fun IOFile.resolveContainedPath(relativePath: String): IOFile? {
+    if (!relativePath.isSafeRelativePath()) return null
+
+    val root = runCatching { canonicalFile }.getOrNull() ?: return null
+    val candidate = IOFile(this, relativePath.removePrefix("/"))
+    val normalizedRoot = root.toPath().toAbsolutePath().normalize()
+    val canonicalCandidate = runCatching { candidate.canonicalFile }.getOrNull() ?: return null
+    return canonicalCandidate.takeIf {
+        it != root && it.toPath().toAbsolutePath().normalize().startsWith(normalizedRoot)
+    }
+}
+
+internal fun IOFile.resolveContainedFile(fileName: String): IOFile? {
+    if (!fileName.isSafePathSegment()) return null
+    return resolveContainedPath(fileName)
+}
+
+internal fun IOFile.createUniqueTempFile(): IOFile {
+    if (!isDirectory) throw IOException("Invalid temporary directory: $this")
+    return IOFile.createTempFile("kdrive-", ".tmp", this)
+}
+
+internal fun idPrefixedFileName(fileId: Int, fileName: String): String {
+    return "${fileId}_${fileName.toSafeFileName() ?: "file"}"
+}
+
+internal fun publicShareCachePath(driveId: Int, publicShareUuid: String, fileId: Int, fileName: String): String {
+    val key = "$driveId:${publicShareUuid.length}:$publicShareUuid:$fileId"
+    val directory = MessageDigest.getInstance("SHA-256")
+        .digest(key.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    return "$directory/${fileName.toSafeFileName() ?: "file"}"
 }

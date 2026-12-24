@@ -18,10 +18,19 @@
 package com.infomaniak.drive.utils
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
 
 class SafeFileNameTest {
+
+    @TempDir
+    lateinit var tempDir: IOFile
 
     @Test
     fun `keeps simple names untouched`() {
@@ -57,5 +66,119 @@ class SafeFileNameTest {
     fun `keeps name when only trailing separators`() {
         assertEquals("foo", "foo///".toSafeFileName())
         assertEquals("foo", "foo\\".toSafeFileName())
+    }
+
+    @Test
+    fun `rejects null character in names`() {
+        assertNull("bad\u0000name".toSafeFileName())
+    }
+
+    @Test
+    fun `resolves ordinary remote paths inside root`() {
+        val root = tempDir.resolve("root").apply { mkdirs() }
+
+        val resolved = root.resolveContainedPath("/Documents/reports/report.pdf")
+
+        assertEquals(IOFile(root, "Documents/reports/report.pdf").canonicalFile, resolved)
+        assertEquals(IOFile(root, "report.pdf").canonicalFile, root.resolveContainedFile("report.pdf"))
+    }
+
+    @Test
+    fun `rejects traversal and malformed remote paths`() {
+        val root = tempDir.resolve("root").apply { mkdirs() }
+        val unsafePaths = listOf(
+            "",
+            "/",
+            "../outside.txt",
+            "/../outside.txt",
+            "Documents/../../outside.txt",
+            "Documents/./report.pdf",
+            "Documents//report.pdf",
+            "Documents/",
+            "..\\outside.txt",
+            "Documents\\..\\outside.txt",
+            "//server/share/report.pdf",
+            "bad\u0000name/report.pdf",
+        )
+
+        unsafePaths.forEach { path -> assertNull(root.resolveContainedPath(path), path) }
+    }
+
+    @Test
+    fun `strict file resolver rejects separators and parent components`() {
+        val root = tempDir.resolve("root").apply { mkdirs() }
+
+        listOf("", ".", "..", "../report.pdf", "/report.pdf", "folder/report.pdf", "..\\report.pdf")
+            .forEach { name -> assertNull(root.resolveContainedFile(name), name) }
+    }
+
+    @Test
+    fun `rejects sibling prefix and symlink escapes`() {
+        val root = tempDir.resolve("root").apply { mkdirs() }
+        val sibling = tempDir.resolve("root-sibling").apply { mkdirs() }
+        assertNull(root.resolveContainedPath("../root-sibling/escaped.txt"))
+
+        val linkCreated = runCatching {
+            Files.createSymbolicLink(root.toPath().resolve("link"), sibling.toPath())
+        }.isSuccess
+        assumeTrue(linkCreated, "Symbolic links are not available on this platform")
+
+        assertNull(root.resolveContainedPath("link/escaped.txt"))
+    }
+
+    @Test
+    fun `rejects a symlinked fixed root`() {
+        val storage = tempDir.resolve("storage").apply { mkdirs() }
+        val outside = tempDir.resolve("outside").apply { mkdirs() }
+        val linkCreated = runCatching {
+            Files.createSymbolicLink(storage.toPath().resolve("offline_storage"), outside.toPath())
+        }.isSuccess
+        assumeTrue(linkCreated, "Symbolic links are not available on this platform")
+
+        assertNull(storage.resolveContainedPath("offline_storage/7/42"))
+    }
+
+    @Test
+    fun `unique temp files are created atomically without collisions`() {
+        val first = tempDir.createUniqueTempFile()
+        val second = tempDir.createUniqueTempFile()
+
+        assertNotEquals(first.canonicalPath, second.canonicalPath)
+        assertTrue(first.isFile)
+        assertTrue(second.isFile)
+
+        first.writeText("first")
+        second.writeText("second")
+        assertEquals("first", first.readText())
+        assertEquals("second", second.readText())
+    }
+
+    @Test
+    fun `id prefixed names stay contained and isolate distinct files`() {
+        assertEquals("42_report.pdf", idPrefixedFileName(42, "report.pdf"))
+        assertEquals("42_user_database", idPrefixedFileName(42, "../../databases/user_database"))
+        assertEquals("42_file", idPrefixedFileName(42, ".."))
+        assertNotEquals(idPrefixedFileName(42, "../same.txt"), idPrefixedFileName(43, "same.txt"))
+
+        val root = tempDir.resolve("root").apply { mkdirs() }
+        val resolved = root.resolveContainedPath("7/${idPrefixedFileName(42, "../../databases/user_database")}")
+        assertEquals(IOFile(root, "7/42_user_database").canonicalFile, resolved)
+    }
+
+    @Test
+    fun `public share cache paths are deterministic isolated and contained`() {
+        val path = publicShareCachePath(driveId = 7, publicShareUuid = "share-a", fileId = 42, fileName = "report.pdf")
+
+        assertEquals(path, publicShareCachePath(7, "share-a", 42, "report.pdf"))
+        assertTrue(path.matches(Regex("[0-9a-f]{64}/report\\.pdf")))
+        assertNotEquals(path, publicShareCachePath(8, "share-a", 42, "report.pdf"))
+        assertNotEquals(path, publicShareCachePath(7, "share-b", 42, "report.pdf"))
+        assertNotEquals(path, publicShareCachePath(7, "share-a", 43, "report.pdf"))
+
+        val maliciousPath = publicShareCachePath(7, "share-a", 42, "../../databases/user_database")
+        assertTrue(maliciousPath.endsWith("/user_database"))
+        val resolved = tempDir.resolveContainedPath(maliciousPath)
+        assertNotNull(resolved)
+        assertTrue(resolved?.toPath()?.startsWith(tempDir.canonicalFile.toPath()) == true)
     }
 }
