@@ -331,11 +331,14 @@ class CloudStorageProvider : DocumentsProvider() {
     ): (files: ArrayList<File>) -> Unit = { files ->
         job.ensureActive()
         files.forEach { file ->
-            val sharedWithMePath = StringBuilder(SHARED_WITHME_FOLDER_ID.toString())
-                .append(SEPARATOR)
-                .append("${file.name}$DRIVE_SEPARATOR${file.driveId}")
-            val drivePath = if (isSharedWithMeFolder) sharedWithMePath.toString() else null
-            this.addFile(file, createFileDocumentId(parentDocumentId, file.id, parent = drivePath))
+            val documentId = if (isSharedWithMeFolder) {
+                // Reuse the share-flow construction so the listing and the share URI can never
+                // diverge on the shared-with-me document ID format.
+                createSharedWithMeFileDocumentId(getUserId(parentDocumentId).toInt(), file)
+            } else {
+                createFileDocumentId(parentDocumentId, file.id)
+            }
+            if (documentId != null) this.addFile(file, documentId)
             job.ensureActive()
         }
         context?.contentResolver?.notifyChange(uri, null)
@@ -970,7 +973,7 @@ class CloudStorageProvider : DocumentsProvider() {
         }
     }
 
-    private data class DriveDocument(val name: String, val id: Int)
+    internal data class DriveDocument(val name: String, val id: Int)
 
     companion object {
 
@@ -1028,18 +1031,17 @@ class CloudStorageProvider : DocumentsProvider() {
             }
         }
 
-        private fun getUserId(documentId: String) = documentId.substringBefore(SEPARATOR)
+        internal fun getUserId(documentId: String) = documentId.substringBefore(SEPARATOR)
 
-        private fun getFileIdFromDocumentId(documentId: String) = documentId.substringAfterLast(SEPARATOR).toInt()
+        internal fun getFileIdFromDocumentId(documentId: String) = documentId.substringAfterLast(SEPARATOR).toInt()
 
-        private fun createFileDocumentId(parentDocumentId: String, fileId: Int, parent: String? = null): String {
-            val parentPath = if (parent == null) "" else "$parent$SEPARATOR"
-            return parentDocumentId.substringBeforeLast(SEPARATOR) + SEPARATOR + parentPath + fileId.toString()
+        private fun createFileDocumentId(parentDocumentId: String, fileId: Int): String {
+            return parentDocumentId.substringBeforeLast(SEPARATOR) + SEPARATOR + fileId.toString()
         }
 
         private fun isSharedUri(documentId: String) = documentId.matches(SHARED_URI_REGEX)
 
-        private fun getDriveFromDocId(documentId: String): DriveDocument {
+        internal fun getDriveFromDocId(documentId: String): DriveDocument {
             val parentDocumentId = documentId.substringBeforeLast(SEPARATOR)
             return if (documentId.contains(DRIVE_SEPARATOR)) {
                 val drivePath = parentDocumentId.substringAfter(SEPARATOR)
@@ -1062,20 +1064,37 @@ class CloudStorageProvider : DocumentsProvider() {
         }
 
         fun createShareFileUri(context: Context, file: File, userDrive: UserDrive): Uri? {
-            val currentUserId = userDrive.userId
-            val currentDriveId = userDrive.driveId
+            val content = createShareDocumentId(file, userDrive) ?: return null
 
-            DriveInfosController.getDrive(currentUserId, currentDriveId)?.let { drive ->
-                val baseContentUri = "content://${context.getString(R.string.CLOUD_STORAGE_AUTHORITY)}/document/"
-                val sharedId = if (userDrive.sharedWithMe) "${SHARED_WITHME_FOLDER_ID}$SEPARATOR" else ""
-                val content = "$currentUserId$SEPARATOR$sharedId${drive.name}$DRIVE_SEPARATOR$currentDriveId/${file.id}"
-                return "$baseContentUri${URLEncoder.encode(content, "UTF-8")}".toUri()
-            }
-
-            return null
+            val baseContentUri = "content://${context.getString(R.string.CLOUD_STORAGE_AUTHORITY)}/document/"
+            return "$baseContentUri${URLEncoder.encode(content, "UTF-8")}".toUri()
         }
 
-        private fun comeFromSharedWithMe(documentId: String): Boolean =
+        internal fun createSharedWithMeFileDocumentId(userId: Int, file: File): String? {
+            // A "Shared with me" file lives in its source Drive, and file IDs are scoped per Drive: the
+            // document ID must reference file.driveId, never the user's current Drive, otherwise it can
+            // resolve to a different private file with the same numeric ID.
+            if (file.id <= 0 || file.driveId <= 0) return null
+            return "$userId$SEPARATOR$SHARED_WITHME_FOLDER_ID$SEPARATOR${file.name}$DRIVE_SEPARATOR${file.driveId}$SEPARATOR${file.id}"
+        }
+
+        internal fun createShareDocumentId(file: File, userDrive: UserDrive): String? {
+            // Fail safely on an incomplete file identity: File defaults id and driveId to 0, and a
+            // document ID built from them could resolve to another drive's file with the same ID.
+            if (file.id <= 0 || file.driveId <= 0) return null
+
+            return if (userDrive.sharedWithMe) {
+                createSharedWithMeFileDocumentId(userDrive.userId, file)
+            } else {
+                // The drive identity has a single source of truth (the file row): reject an
+                // identity whose UserDrive points at another drive than the file's own.
+                if (file.driveId != userDrive.driveId) return null
+                val driveName = DriveInfosController.getDrive(userDrive.userId, userDrive.driveId)?.name ?: return null
+                "${userDrive.userId}$SEPARATOR$driveName$DRIVE_SEPARATOR${userDrive.driveId}$SEPARATOR${file.id}"
+            }
+        }
+
+        internal fun comeFromSharedWithMe(documentId: String): Boolean =
             documentId.split("/").getOrNull(1) == SHARED_WITHME_FOLDER_ID.toString()
 
         private fun createUserDrive(documentId: String): UserDrive =
