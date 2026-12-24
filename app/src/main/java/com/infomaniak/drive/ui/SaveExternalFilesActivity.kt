@@ -74,15 +74,19 @@ import com.infomaniak.drive.utils.DrivePermissions
 import com.infomaniak.drive.utils.IOFile
 import com.infomaniak.drive.utils.SyncUtils.syncImmediately
 import com.infomaniak.drive.utils.Utils.OTHER_ROOT_ID
+import com.infomaniak.drive.utils.createUniqueTempFile
 import com.infomaniak.drive.utils.isUrlFile
 import com.infomaniak.drive.utils.isValidUrl
+import com.infomaniak.drive.utils.resolveContainedPath
 import com.infomaniak.drive.utils.showOrHideEmptyError
+import com.infomaniak.drive.utils.toSafeFileName
 import dagger.hilt.android.AndroidEntryPoint
 import io.sentry.Sentry
 import io.sentry.SentryLevel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.util.Date
 
 @AndroidEntryPoint
@@ -97,7 +101,8 @@ class SaveExternalFilesActivity : BaseActivity() {
     private lateinit var saveExternalUriAdapter: SaveExternalUriAdapter
 
     private val sharedFolder: IOFile by lazy {
-        IOFile(cacheDir, SHARED_FILE_FOLDER).apply { if (!exists()) mkdirs() }
+        cacheDir.resolveContainedPath(SHARED_FILE_FOLDER)?.apply { if (!exists()) mkdirs() }
+            ?: throw IOException("Invalid shared files folder")
     }
 
     private val uiSettings by lazy { UiSettings(context = this) }
@@ -377,7 +382,7 @@ class SaveExternalFilesActivity : BaseActivity() {
             val name = (intent.getStringExtra(Intent.EXTRA_SUBJECT) ?: "").let {
                 it.ifEmpty { Date().format(FORMAT_NEW_FILE) }
             } + extension
-            return name
+            return name.toSafeFileName() ?: (Date().format(FORMAT_NEW_FILE) + extension)
         }
 
         suspend fun getExtraStreamFileName(): String? {
@@ -487,9 +492,9 @@ class SaveExternalFilesActivity : BaseActivity() {
         intent.getStringExtra(Intent.EXTRA_TEXT)?.let { text ->
             val fileName = binding.fileNameEdit.text.toString().trim()
             val lastModified = Date()
-            val outputFile = getOutputFile(fileName)
+            val outputFile = getOutputFile()
 
-            if (outputFile.createNewFile()) {
+            outputFile.deleteOnFailure {
                 outputFile.setLastModified(lastModified.time)
 
                 if (fileName.isUrlFile()) { // Create url file
@@ -513,14 +518,23 @@ class SaveExternalFilesActivity : BaseActivity() {
                     fileCreatedAt = lastModified,
                     fileModifiedAt = lastModified
                 ).store()
-
-                return true
             }
+
+            return true
         }
         return false
     }
 
-    private fun getOutputFile(fileName: String) = IOFile(sharedFolder, fileName).also { if (it.exists()) it.delete() }
+    private fun getOutputFile(): IOFile = sharedFolder.createUniqueTempFile()
+
+    private inline fun IOFile.deleteOnFailure(block: () -> Unit) {
+        try {
+            block()
+        } catch (exception: Exception) {
+            delete()
+            throw exception
+        }
+    }
 
     private fun store(uri: Uri, fileName: String?, userId: Int, driveId: Int, folderId: Int): Boolean {
         contentResolver.query(uri, null, null, null, null)?.use { cursor ->
@@ -531,9 +545,9 @@ class SaveExternalFilesActivity : BaseActivity() {
                 try {
                     if (fileName == null) return false
 
-                    val outputFile = getOutputFile(fileName)
+                    val outputFile = getOutputFile()
 
-                    if (outputFile.createNewFile()) {
+                    outputFile.deleteOnFailure {
                         outputFile.setLastModified(fileModifiedAt.time)
                         contentResolver.openInputStream(uri)?.use { input ->
                             outputFile.outputStream().use { output ->
@@ -552,8 +566,8 @@ class SaveExternalFilesActivity : BaseActivity() {
                             fileCreatedAt = fileCreatedAt,
                             fileModifiedAt = fileModifiedAt
                         ).store()
-                        return true
                     }
+                    return true
                 } catch (exception: Exception) {
                     exception.printStackTrace()
                     return false
@@ -568,7 +582,7 @@ class SaveExternalFilesActivity : BaseActivity() {
     }
 
     private suspend fun Uri.fileName(): String {
-        return fileNameFor(uri = this) ?: toString()
+        return fileNameFor(uri = this)?.toSafeFileName() ?: Date().format(FORMAT_NEW_FILE)
     }
 
     class SaveExternalFilesViewModel : ViewModel() {

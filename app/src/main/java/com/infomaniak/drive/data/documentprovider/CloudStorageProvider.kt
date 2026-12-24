@@ -64,6 +64,9 @@ import com.infomaniak.drive.utils.NotificationUtils.buildGeneralNotification
 import com.infomaniak.drive.utils.SyncUtils.syncImmediately
 import com.infomaniak.drive.utils.Utils
 import com.infomaniak.drive.utils.copyToCancellable
+import com.infomaniak.drive.utils.idPrefixedFileName
+import com.infomaniak.drive.utils.resolveContainedFile
+import com.infomaniak.drive.utils.resolveContainedPath
 import io.realm.Realm
 import io.sentry.Sentry
 import io.sentry.SentryEvent
@@ -454,9 +457,9 @@ class CloudStorageProvider : DocumentsProvider() {
     }
 
     private fun generateThumbnail(fileId: Int, file: File, userId: String, signal: CancellationSignal?): ParcelFileDescriptor? {
-        val outputFolder = IOFile(context?.cacheDir, THUMBNAIL_CACHE_DIRECTORY).apply { if (!exists()) mkdirs() }
-        val name = "${fileId}_${file.name}"
-        val outputFile = IOFile(outputFolder, name)
+        val outputFolder = context?.cacheDir?.resolveContainedPath(THUMBNAIL_CACHE_DIRECTORY)
+            ?.apply { if (!exists()) mkdirs() } ?: return null
+        val outputFile = outputFolder.resolveContainedFile(idPrefixedFileName(fileId, file.name)) ?: return null
         val thumbnailUrl = ApiRoutes.getThumbnailUrl(file)
 
         val (readPipe, writePipe) = ParcelFileDescriptor.createReliablePipe()
@@ -673,7 +676,7 @@ class CloudStorageProvider : DocumentsProvider() {
         if (apiResponse.isSuccess() && file != null) {
             FileController.addFileTo(parentFolderId, file, userDrive)
 
-            createTempFile(getFileIdFromDocumentId(parentDocumentId), displayName)
+            createTempFile(parentFolderId, file.id, displayName)
 
             return createFileDocumentId(parentDocumentId, file.id)
         }
@@ -681,13 +684,16 @@ class CloudStorageProvider : DocumentsProvider() {
         throw RuntimeException("Copy file failed")
     }
 
-    private fun createTempFile(parentFileId: Int, displayName: String): IOFile {
-        val tempFileFolder = IOFile(cacheDir, "$parentFileId").apply { if (!exists()) mkdirs() }
-        return IOFile(tempFileFolder, displayName).apply { if (!exists()) createNewFile() }
+    private fun createTempFile(parentFileId: Int, fileId: Int, displayName: String): IOFile {
+        val tempFileFolder = cacheDir.resolveContainedPath("$parentFileId")
+            ?.apply { if (!exists()) mkdirs() } ?: throw IOException("Invalid document provider cache folder")
+        return tempFileFolder.resolveContainedFile(idPrefixedFileName(fileId, displayName))?.apply {
+            if (!exists()) createNewFile()
+        } ?: throw IOException("Invalid document provider cache file")
     }
 
     private fun writeDataFile(context: Context, file: File, userDrive: UserDrive, accessMode: Int): ParcelFileDescriptor? {
-        val tempFile = createTempFile(file.parentId, file.name)
+        val tempFile = createTempFile(file.parentId, file.id, file.name)
         val cacheFile = file.getCacheFile(context, userDrive)
         val handler = Handler(context.mainLooper)
 
