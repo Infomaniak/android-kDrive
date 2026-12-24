@@ -1059,8 +1059,11 @@ class CloudStorageProvider : DocumentsProvider() {
         // userId/driveId/file id, none of which a move changes. Deleting it here would race
         // with getDataFile(), which holds CacheFileLocks over the same file while downloading,
         // and would only force a re-download.
-        if (file.isOffline && !relocateOfflineCopy(context, file, storedFile, newParent, userDrive)) return
-        relocateOfflineDescendantCopies(context, offlineDescendants, userDrive)
+        if (file.isOffline && !relocateOfflineCopy(context, file, storedFile, newParent, userDrive)) {
+            reconcileFailedOfflineRelocation(realm, listOf(file), userDrive)
+            return
+        }
+        relocateOfflineDescendantCopies(realm, context, offlineDescendants, userDrive)
     }
 
     // Collects the offline leaves of [file]'s subtree and their on-disk location: a directory
@@ -1078,8 +1081,10 @@ class CloudStorageProvider : DocumentsProvider() {
         if (!file.isFolder()) return offlineDescendants
 
         val visited = mutableSetOf(file.uid)
-        collectOfflineDescendants(file, visited) { descendant ->
-            offlineDescendants.add(descendant to descendant.getOfflineFile(context, userDrive.userId))
+        forEachDescendant(file, visited) { descendant ->
+            if (descendant.isOffline) {
+                offlineDescendants.add(descendant to descendant.getOfflineFile(context, userDrive.userId))
+            }
         }
         file.path.takeIf { it.isNotBlank() }?.let { oldPath ->
             realm.where(File::class.java)
@@ -1149,15 +1154,34 @@ class CloudStorageProvider : DocumentsProvider() {
         } else {
             newParent.getOfflineFile(context, userDrive.userId)
         } ?: return false
-        storedFile?.renameTo(IOFile(destinationFolder.path, file.name))
-        return true
+        // A failed rename would leave the cached row pointing at a path whose data never
+        // moved: report the failure so the caller reconciles the offline state instead of
+        // claiming success. A null storedFile means there was no old copy to relocate.
+        return relocateStoredFile(storedFile, destinationFolder, file.name)
+    }
+
+    // A failed on-disk relocation leaves the cached row claiming an offline copy under its
+    // new path while the data still sits at the old one, making the copy inaccessible in
+    // offline mode. Clear the rows' offline flag so the cached state matches what is on
+    // disk; a later sync restores the offline copy when the remote still holds one. Rows are
+    // looked back up by uid: an id-only lookup is ambiguous in multi-drive realms.
+    private fun reconcileFailedOfflineRelocation(realm: Realm, files: List<File>, userDrive: UserDrive) {
+        realm.executeTransaction {
+            files.forEach { file ->
+                FileController.getFileProxyByUid(realm, file.id, userDrive.driveId)?.let { row ->
+                    if (row.isValid) row.isOffline = false
+                }
+            }
+        }
     }
 
     // Move the directory's offline descendants to their new location: the copies would
     // otherwise be stranded under the old remote path, orphaned on disk and invisible in
     // offline mode. Copies whose old location or new path cannot be resolved are left in
     // place (fail-safe: they stay readable at the old location rather than disappearing).
+    // A failed rename is reconciled row by row instead of being reported as a success.
     private fun relocateOfflineDescendantCopies(
+        realm: Realm,
         context: Context,
         offlineDescendants: List<Pair<File, IOFile?>>,
         userDrive: UserDrive,
@@ -1169,28 +1193,14 @@ class CloudStorageProvider : DocumentsProvider() {
             val offlineFolder = IOFile(File.getOfflineFolder(context), "${userDrive.userId}/${descendant.driveId}")
             val destinationFolder = IOFile(offlineFolder, newRemotePath.substringBeforeLast("/"))
             if (!destinationFolder.exists()) destinationFolder.mkdirs()
-            oldFile.renameTo(IOFile(destinationFolder, descendant.name))
-        }
-    }
-
-    // Walks a cached subtree through drive-scoped children links and reports its offline
-    // leaves, guarding against parent/child cycles like blankSubtreePaths.
-    private fun collectOfflineDescendants(file: File, visited: MutableSet<String>, onOfflineFile: (File) -> Unit) {
-        file.children.toList().forEach { child ->
-            if (child.driveId == file.driveId && visited.add(child.uid)) {
-                if (child.isOffline) onOfflineFile(child)
-                collectOfflineDescendants(child, visited, onOfflineFile)
+            if (!relocateStoredFile(oldFile, destinationFolder, descendant.name)) {
+                reconcileFailedOfflineRelocation(realm, listOf(descendant), userDrive)
             }
         }
     }
 
     private fun blankSubtreePaths(file: File, visited: MutableSet<String>) {
-        file.children.toList().forEach { child ->
-            if (child.driveId == file.driveId && visited.add(child.uid)) {
-                child.path = ""
-                blankSubtreePaths(child, visited)
-            }
-        }
+        forEachDescendant(file, visited) { descendant -> descendant.path = "" }
     }
 
     private fun createNewFolder(parentDocumentId: String, displayName: String): String {
@@ -1715,6 +1725,34 @@ class CloudStorageProvider : DocumentsProvider() {
     }
 
     companion object {
+
+        // Renames [storedFile] into [destinationFolder]. Visible for tests: the rename outcome
+        // drives the offline-state reconciliation on failed relocations.
+        internal fun relocateStoredFile(storedFile: IOFile?, destinationFolder: IOFile, fileName: String): Boolean {
+            return storedFile == null || storedFile.renameTo(IOFile(destinationFolder.path, fileName))
+        }
+
+        // Walks a cached subtree through drive-scoped children links and visits each descendant,
+        // guarding against parent/child cycles. A child is only followed when it actually owns
+        // the parent link (matching id and drive), like the parent validation in generatePath:
+        // same-drive rows linked through virtual collections are not filesystem ancestors.
+        // Visible for tests: the ancestry rules drive offline relocation and path invalidation.
+        internal fun forEachDescendant(
+            file: File,
+            visited: MutableSet<String> = mutableSetOf(file.uid),
+            action: (File) -> Unit,
+        ) {
+            file.children.toList().forEach { child ->
+                if (
+                    child.driveId == file.driveId &&
+                    child.parentId == file.id &&
+                    visited.add(child.uid)
+                ) {
+                    action(child)
+                    forEachDescendant(child, visited, action)
+                }
+            }
+        }
 
         const val THUMBNAIL_CACHE_DIRECTORY = "thumbnails"
         private val mutex = Mutex()

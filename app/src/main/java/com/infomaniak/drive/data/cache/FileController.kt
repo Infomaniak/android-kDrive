@@ -150,7 +150,7 @@ object FileController {
         return getRealmInstance(userDrive).use { realm ->
             getFileProxyByUid(realm, fileId, driveId)?.let { file ->
                 file.path.ifEmpty {
-                    val generatedPath = generatePath(file, userDrive)
+                    val generatedPath = generatePath(file)
                     if (generatedPath.isNotBlank()) {
                         CoroutineScope(Dispatchers.IO).launch { savePath(userDrive, fileId, driveId) }
                     }
@@ -167,13 +167,13 @@ object FileController {
                     // A concurrent move may have blanked the path and re-anchored this row's
                     // ancestry since the first generation: regenerate inside the write
                     // transaction, never write a pre-move path back over a blanked one.
-                    if (file.isValid && file.path.isBlank()) file.path = generatePath(file, userDrive)
+                    if (file.isValid && file.path.isBlank()) file.path = generatePath(file)
                 }
             }
         }
     }
 
-    private tailrec fun generatePath(file: File, userDrive: UserDrive, recPath: StringBuilder = StringBuilder()): String {
+    private tailrec fun generatePath(file: File, recPath: StringBuilder = StringBuilder()): String {
         // Only trust a parent that actually owns the row: matching by id alone is ambiguous in
         // multi-drive realms (ids collide across drives) and virtual collections also link rows
         // through children without being filesystem ancestors. When no such parent resolves,
@@ -184,7 +184,7 @@ object FileController {
         return when {
             folder == null -> ""
             folder.id == ROOT_ID -> recPath.insert(0, "/${file.name}").toString()
-            else -> generatePath(folder, userDrive, recPath.insert(0, "/${file.name}"))
+            else -> generatePath(folder, recPath.insert(0, "/${file.name}"))
         }
     }
 
