@@ -121,7 +121,6 @@ class UploadInProgressFragment : FileListFragment() {
 
             if (folderId == remoteFolderId && position >= 0 || isPendingFolders()) {
                 if (isUploaded) {
-                    if (!isPendingFolders()) whenAnUploadIsDone(position, fileAdapter.fileList[position].id)
                     fileListViewModel.currentAdapterPendingFiles.value = fileAdapter.getFileObjectsList(null)
                 } else {
                     fileAdapter.updateFileProgress(position, progress)
