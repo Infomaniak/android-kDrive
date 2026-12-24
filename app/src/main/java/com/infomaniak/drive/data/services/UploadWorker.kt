@@ -316,21 +316,32 @@ class UploadWorker(appContext: Context, params: WorkerParameters) : CoroutineWor
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: AllowedFileSizeExceededException) {
-            setUploadError(UploadError.FILE_TOO_LARGE)
-            SentryLog.e(TAG, "total chunks exceeded", exception) { scope ->
-                scope.setExtra("half heap", "${Runtime.getRuntime().maxMemory() / 2}")
-                scope.setExtra("available ram memory", "${applicationContext.getAvailableMemory().availMem}")
-                scope.setExtra("available service memory", "${applicationContext.getAvailableMemory().threshold}")
-            }
-            if (isLastFile) throw exception
+            handleFileSizeExceededException(exception, isLastFile)
             false
         } catch (exception: Exception) {
-            setUploadError(UploadError.fromException(exception))
-            SentryLog.w(TAG, "upload: failed", exception)
-            if (exception is UploadTask.FolderNotFoundException) unavailableDestinations += destination()
-            if (!canSkipAfter(exception)) handleException(exception)
+            handleUploadFailure(exception)
             false
         }
+    }
+
+    private fun UploadFile.handleFileSizeExceededException(
+        exception: AllowedFileSizeExceededException,
+        isLastFile: Boolean
+    ) {
+        setUploadError(UploadError.FILE_TOO_LARGE)
+        SentryLog.e(TAG, "total chunks exceeded", exception) { scope ->
+            scope.setExtra("half heap", "${Runtime.getRuntime().maxMemory() / 2}")
+            scope.setExtra("available ram memory", "${applicationContext.getAvailableMemory().availMem}")
+            scope.setExtra("available service memory", "${applicationContext.getAvailableMemory().threshold}")
+        }
+        if (isLastFile) throw exception
+    }
+
+    private fun UploadFile.handleUploadFailure(exception: Exception) {
+        setUploadError(UploadError.fromException(exception))
+        SentryLog.w(TAG, "upload: failed", exception)
+        if (exception is UploadTask.FolderNotFoundException) unavailableDestinations += destination()
+        if (!canSkipAfter(exception)) handleException(exception)
     }
 
     private suspend fun UploadFile.uploadSchemeFile(uri: Uri): Boolean {
