@@ -787,6 +787,7 @@
     <string name="uploadPausedDescription">Alguns carregamentos estão ainda em curso no kDrive. Abra a app e mantenha o dispositivo ligado para acelerar o carregamento.</string>
     <string name="uploadPausedTitle">Carregamento suspenso</string>
     <string name="uploadPermissionError">Permissões adicionais solicitadas</string>
+    <string name="uploadSourceUnavailableError">O ficheiro de origem já não existe ou não pode ser acedido</string>
     <string name="urlUserReportAndroid">https://feedback.userreport.com/1d484922-97e1-4a43-a4c9-4d19bc1b5494/</string>
     <string name="userDriveRemoveDescription">O utilizador já não terá acesso a este kDrive.</string>
     <string name="userInviteByEmail">Convidar por e-mail</string>

@@ -144,6 +144,11 @@ open class File(
     @IgnoredOnParcel
     @Ignore
     @Transient
+    var uploadError: String? = null
+
+    @IgnoredOnParcel
+    @Ignore
+    @Transient
     var publicShareUuid: String = ""
 
     @IgnoredOnParcel

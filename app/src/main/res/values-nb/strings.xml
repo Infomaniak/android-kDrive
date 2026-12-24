@@ -787,6 +787,7 @@
     <string name="uploadPausedDescription">Noen opplastinger er fortsatt i gang i kDrive. Åpne appen og hold enheten tilkoblet for å øke hastigheten på opplastingen.</string>
     <string name="uploadPausedTitle">Opplasting suspendert</string>
     <string name="uploadPermissionError">Tilleggstillatelser forespurt</string>
+    <string name="uploadSourceUnavailableError">Kildefilen finnes ikke lenger eller er ikke tilgjengelig</string>
     <string name="urlUserReportAndroid">https://feedback.userreport.com/1d484922-97e1-4a43-a4c9-4d19bc1b5494/</string>
     <string name="userDriveRemoveDescription">Brukeren vil ikke lenger ha tilgang til denne kDrive.</string>
     <string name="userInviteByEmail">Inviter via e-post</string>

@@ -787,6 +787,7 @@
     <string name="uploadPausedDescription">Joitakin lähetyksiä on vielä käynnissä kDrivessä. Avaa sovellus ja pidä laite kytkettynä nopeuttaaksesi lähetystä.</string>
     <string name="uploadPausedTitle">Lähetys keskeytetty</string>
     <string name="uploadPermissionError">Lisää käyttöoikeuksia pyydetty</string>
+    <string name="uploadSourceUnavailableError">Lähdetiedostoa ei enää ole olemassa, tai siihen ei ole pääsyä</string>
     <string name="urlUserReportAndroid">https://feedback.userreport.com/1d484922-97e1-4a43-a4c9-4d19bc1b5494/</string>
     <string name="userDriveRemoveDescription">Käyttäjä ei enää pääse tähän kDriveen.</string>
     <string name="userInviteByEmail">Kutsu sähköpostitse</string>

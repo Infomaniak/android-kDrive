@@ -450,7 +450,7 @@ class MainActivity : BaseActivity() {
 
     private fun isDeleteEnable(): Boolean = UploadFile.getAppSyncSettings()?.deleteAfterSync ?: false
 
-    private fun hasNoPendingUpload(): Boolean = UploadFile.getCurrentUserPendingUploadsCount() == 0
+    private fun hasNoPendingUpload(): Boolean = !UploadFile.hasCurrentUserWorkerUploads()
 
     private fun getFilesUriToDelete(uploadFiles: List<UploadFile>): List<Uri> {
         val (filesToDelete, filesAlreadyDeleted) = uploadFiles.map(UploadFile::getUriObject)
