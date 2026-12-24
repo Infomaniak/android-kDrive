@@ -316,36 +316,40 @@ class CloudStorageProvider : DocumentsProvider() {
     ): Cursor? {
         // Slots only ever exist under a non-null notification URI: without one there is nothing
         // to claim and no way to register a fresh listing.
-        val slot = notificationUri?.let {
+        var slot = notificationUri?.let {
             claimChildDocumentSlot(it, slotCursor, listingContext.sortType, parentDocumentId) { notifyChildDocumentsChanged(parentDocumentId) }
         } ?: return null
-        return when {
-            slot.cursor.job.isActive -> inFlightChildDocumentSlotCursor(
-                slot = slot,
-                notificationUri = notificationUri,
-                cursor = cursor,
-                synchronous = synchronous,
-                listingContext = listingContext,
-                parentDocumentId = parentDocumentId,
-            )
-            slot.cursor.job.isCancelled || !slot.cursor.isListingComplete -> {
-                // A finished job does not guarantee a complete listing: a cancelled or failed
-                // listing (timeout, later-page error, invalidated slot) leaves partial rows
-                // behind. Discard such slots so both synchronous and asynchronous callers
-                // rebuild the folder instead of receiving incomplete rows as final results.
-                removeChildDocumentSlotIf(slot.cursor)
-                claimChildDocumentSlot(notificationUri, slotCursor, listingContext.sortType, parentDocumentId) {
-                    notifyChildDocumentsChanged(parentDocumentId)
+        while (true) {
+            when {
+                slot.cursor.job.isActive -> return inFlightChildDocumentSlotCursor(
+                    slot = slot,
+                    notificationUri = notificationUri,
+                    cursor = cursor,
+                    synchronous = synchronous,
+                    listingContext = listingContext,
+                    parentDocumentId = parentDocumentId,
+                )
+                slot.cursor.job.isCancelled || !slot.cursor.isListingComplete -> {
+                    // A finished job does not guarantee a complete listing: a cancelled or failed
+                    // listing (timeout, later-page error, invalidated slot) leaves partial rows
+                    // behind. Discard such slots so both synchronous and asynchronous callers
+                    // rebuild the folder instead of receiving incomplete rows as final results.
+                    slot = replaceFailedChildDocumentSlot(
+                        notificationUri,
+                        slot.cursor,
+                        slotCursor,
+                        listingContext.sortType,
+                        parentDocumentId,
+                    ) { notifyChildDocumentsChanged(parentDocumentId) } ?: return null
                 }
-                null
+                else -> return completedChildDocumentSlotCursor(
+                    slot = slot,
+                    notificationUri = notificationUri,
+                    cursor = cursor,
+                    synchronous = synchronous,
+                    listingContext = listingContext,
+                )
             }
-            else -> completedChildDocumentSlotCursor(
-                slot = slot,
-                notificationUri = notificationUri,
-                cursor = cursor,
-                synchronous = synchronous,
-                listingContext = listingContext,
-            )
         }
     }
 
@@ -365,13 +369,17 @@ class CloudStorageProvider : DocumentsProvider() {
         // Rows and loading state must be captured atomically: the listing appends its final rows
         // and completes right after. Reading the state first, under the same monitor the listing
         // writer holds for its row writes (restore() takes it again, re-entrantly), guarantees
-        // that a snapshot marked complete actually contains the final successful result.
-        val jobWasActive = synchronized(slotCursor) {
+        // that a snapshot marked complete actually contains the final successful result. The
+        // listing outcome travels with the snapshot: a cancelled or failed listing (timeout,
+        // later-page error) must never be exposed as a completed result, even when its job
+        // already finished, so the rows are served as loading and the client re-queries.
+        val (isListingComplete, jobWasActive) = synchronized(slotCursor) {
+            val isListingComplete = !slotCursor.job.isCancelled && slotCursor.isListingComplete
             val wasActive = slotCursor.job.isActive
             cursor.restore(slotCursor)
-            wasActive
+            isListingComplete to wasActive
         }
-        cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to jobWasActive)
+        cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to !isListingComplete)
         if (notificationUri == null) return
         cursor.setNotificationUri(context?.contentResolver, notificationUri)
         if (jobWasActive && !slotCursor.job.isActive) notifyChildDocumentsChanged(parentDocumentId)
@@ -480,6 +488,7 @@ class CloudStorageProvider : DocumentsProvider() {
                     documentId = parentDocumentId + SEPARATOR + SHARED_WITHME_FOLDER_ID
                     name = context?.getString(R.string.sharedWithMeTitle) ?: "Shared with me"
                     slotCursor.addFile(null, documentId, name)
+                    slotCursor.isListingComplete = true
                     slotCursor.job.complete()
                 }
                 isSharedWithMeFolder -> slotCursor.launchListing(synchronous) {
@@ -489,12 +498,16 @@ class CloudStorageProvider : DocumentsProvider() {
                             folderId = Utils.ROOT_ID,
                             userDrive = UserDrive(AccountUtils.currentUserId, AccountUtils.currentDriveId, sharedWithMe = true),
                             sortType = sortType,
-                            transaction = slotCursor.addFiles(parentDocumentId, isSharedWithMeFolder = true)
+                            transaction = { files, isComplete ->
+                                slotCursor.isListingComplete = isComplete
+                                slotCursor.addFiles(parentDocumentId, isSharedWithMeFolder = true)(files)
+                            },
                         )
                     }
                 }
                 isMySharesDrive -> {
                     slotCursor.addRootDrives(userId, MY_SHARES_FOLDER_ID)
+                    slotCursor.isListingComplete = true
                     slotCursor.job.complete()
                 }
                 isMySharesRoot -> slotCursor.launchListing(synchronous) {
@@ -516,7 +529,10 @@ class CloudStorageProvider : DocumentsProvider() {
                             folderId = fileFolderId,
                             userDrive = userDrive,
                             sortType = sortType,
-                            transaction = slotCursor.addFiles(parentDocumentId)
+                            transaction = { files, isComplete ->
+                                slotCursor.isListingComplete = isComplete
+                                slotCursor.addFiles(parentDocumentId)(files)
+                            },
                         )
                     }
                 }
@@ -1556,6 +1572,38 @@ class CloudStorageProvider : DocumentsProvider() {
                 // re-queries right after may see an empty loading cursor without ever being
                 // told the listing finished. Notify once when the listing completes, including
                 // for empty results.
+                slotCursor.job.invokeOnCompletion { onListingCompleted() }
+            }
+            return existing
+        }
+
+        /**
+         * Atomically replaces [failedCursor]'s slot with a fresh [slotCursor], or returns the
+         * slot another query already registered in its place: two concurrent queries can both
+         * observe the same failed slot, but only the caller whose registration wins must start
+         * a new listing for the folder — the others reuse the registered slot. Returns null
+         * when [slotCursor] was registered and the caller must start the listing.
+         */
+        private fun replaceFailedChildDocumentSlot(
+            uri: Uri,
+            failedCursor: DocumentCursor,
+            slotCursor: DocumentCursor,
+            sortType: File.SortType,
+            parentDocumentId: String,
+            onListingCompleted: () -> Unit,
+        ): ChildDocumentSlot? {
+            val existing = synchronized(childDocumentSlotsLock) {
+                childDocumentSlots[ChildDocumentSlotKey(uri, sortType)]
+                    ?.takeUnless { it.cursor === failedCursor || it.cursor.isClosed }
+                    ?: run {
+                        childDocumentSlots[ChildDocumentSlotKey(uri, sortType)] = ChildDocumentSlot(slotCursor, parentDocumentId)
+                        evictOldestChildDocumentSlotIfNeeded()
+                        null
+                    }
+            }
+            if (existing == null) {
+                // Mirror claimChildDocumentSlot: emit the completion notification for the
+                // listing that will fill this replacement cursor.
                 slotCursor.job.invokeOnCompletion { onListingCompleted() }
             }
             return existing

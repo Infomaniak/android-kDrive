@@ -187,7 +187,7 @@ object FolderFilesProvider {
         userDrive: UserDrive,
         sortType: SortType,
         isFirstPage: Boolean = true,
-        transaction: (files: ArrayList<File>) -> Unit,
+        transaction: (files: ArrayList<File>, isComplete: Boolean) -> Unit,
         okHttpClient: OkHttpClient? = null,
     ) {
         val folderProxy = FileController.getFileById(realm, folderId)
@@ -207,7 +207,14 @@ object FolderFilesProvider {
             okHttpClient = currentOkHttpClient,
         )
 
-        transaction(folderFilesProviderResult?.folderFiles ?: arrayListOf())
+        // The outcome travels with the rows, page by page in order: the last value a consumer
+        // observes is the listing's final outcome. A local fallback is complete only when the
+        // cached folder row itself was fully synced; a failed page reports false and stops the
+        // recursion.
+        transaction(
+            folderFilesProviderResult?.folderFiles ?: arrayListOf(),
+            folderFilesProviderResult?.isComplete == true,
+        )
 
         // A local fallback answers the first page from the cache: it never carries the remote
         // cursor, so recursing on it would fetch page 1 again and append duplicate rows.

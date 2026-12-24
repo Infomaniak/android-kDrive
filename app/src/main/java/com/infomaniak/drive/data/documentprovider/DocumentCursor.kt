@@ -40,7 +40,7 @@ class DocumentCursor(
 
     /** Whether the listing currently filling (or having filled) this cursor produced a complete result. */
     @Volatile
-    var isListingComplete: Boolean = true
+    var isListingComplete: Boolean = false
 
     override fun getExtras(): Bundle {
         return _extras
