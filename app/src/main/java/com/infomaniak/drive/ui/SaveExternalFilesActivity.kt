@@ -77,6 +77,7 @@ import com.infomaniak.drive.utils.Utils.OTHER_ROOT_ID
 import com.infomaniak.drive.utils.isUrlFile
 import com.infomaniak.drive.utils.isValidUrl
 import com.infomaniak.drive.utils.showOrHideEmptyError
+import com.infomaniak.drive.utils.toSafeFileName
 import dagger.hilt.android.AndroidEntryPoint
 import io.sentry.Sentry
 import io.sentry.SentryLevel
@@ -377,7 +378,7 @@ class SaveExternalFilesActivity : BaseActivity() {
             val name = (intent.getStringExtra(Intent.EXTRA_SUBJECT) ?: "").let {
                 it.ifEmpty { Date().format(FORMAT_NEW_FILE) }
             } + extension
-            return name
+            return name.toSafeFileName() ?: (Date().format(FORMAT_NEW_FILE) + extension)
         }
 
         suspend fun getExtraStreamFileName(): String? {
@@ -520,7 +521,15 @@ class SaveExternalFilesActivity : BaseActivity() {
         return false
     }
 
-    private fun getOutputFile(fileName: String) = IOFile(sharedFolder, fileName).also { if (it.exists()) it.delete() }
+    private fun getOutputFile(fileName: String): IOFile {
+        val outputFile = IOFile(sharedFolder, fileName.toSafeFileName() ?: Date().format(FORMAT_NEW_FILE))
+        // Defense in depth: never delete or create anything outside the shared files folder.
+        check(outputFile.canonicalPath.startsWith(sharedFolder.canonicalPath + IOFile.separator)) {
+            "Refusing to write outside $SHARED_FILE_FOLDER: $fileName"
+        }
+        if (outputFile.exists()) outputFile.delete()
+        return outputFile
+    }
 
     private fun store(uri: Uri, fileName: String?, userId: Int, driveId: Int, folderId: Int): Boolean {
         contentResolver.query(uri, null, null, null, null)?.use { cursor ->
@@ -568,7 +577,7 @@ class SaveExternalFilesActivity : BaseActivity() {
     }
 
     private suspend fun Uri.fileName(): String {
-        return fileNameFor(uri = this) ?: toString()
+        return fileNameFor(uri = this)?.toSafeFileName() ?: Date().format(FORMAT_NEW_FILE)
     }
 
     class SaveExternalFilesViewModel : ViewModel() {
