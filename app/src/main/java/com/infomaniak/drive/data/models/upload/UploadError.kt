@@ -38,6 +38,17 @@ enum class UploadError(@StringRes val messageRes: Int, val isRetriedAutomaticall
     TEMPORARY(R.string.uploadErrorTitle, isRetriedAutomatically = true);
 
     companion object {
+
+        private val TEMPORARY_EXCEPTIONS = setOf(
+            UploadTask.NotAuthorizedException::class,
+            UploadTask.ProductBlockedException::class,
+            UploadTask.ProductMaintenanceException::class,
+            UploadTask.UploadErrorException::class,
+            UploadTask.UploadNotTerminated::class,
+            UploadTask.WrittenBytesExceededException::class,
+            IOException::class,
+        )
+
         fun fromException(exception: Exception): UploadError = when {
             exception is FileNotFoundException || exception is SecurityException -> SOURCE_UNAVAILABLE
             exception is UploadTask.FolderNotFoundException -> DESTINATION_UNAVAILABLE
@@ -46,13 +57,7 @@ enum class UploadError(@StringRes val messageRes: Int, val isRetriedAutomaticall
             exception is UploadTask.LockErrorException -> LOCKED
             exception is UploadTask.LimitExceededException -> FILE_LIMIT_EXCEEDED
             exception.isNetworkException() || exception is UploadTask.NetworkException -> NETWORK
-            exception is UploadTask.NotAuthorizedException ||
-                    exception is UploadTask.ProductBlockedException ||
-                    exception is UploadTask.ProductMaintenanceException ||
-                    exception is UploadTask.UploadErrorException ||
-                    exception is UploadTask.UploadNotTerminated ||
-                    exception is UploadTask.WrittenBytesExceededException ||
-                    exception is IOException -> TEMPORARY
+            TEMPORARY_EXCEPTIONS.any { it.isInstance(exception) } -> TEMPORARY
             else -> UNKNOWN
         }
     }
