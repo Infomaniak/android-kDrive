@@ -20,6 +20,8 @@ package com.infomaniak.drive.data.documentprovider
 import com.infomaniak.drive.data.models.File
 import com.infomaniak.drive.data.models.UserDrive
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class CloudStorageProviderShareDocumentIdTest {
@@ -41,8 +43,47 @@ class CloudStorageProviderShareDocumentIdTest {
     fun `shared with me document id format matches the provider shared with me listing`() {
         val file = File(id = 42, driveId = 10, name = "report.pdf")
 
-        val documentId = CloudStorageProvider.createShareDocumentId(file, UserDrive(userId = 7, driveId = 99, sharedWithMe = true))
+        val documentId = CloudStorageProvider.createSharedWithMeFileDocumentId(userId = 7, file)
 
         assertEquals("7/-2/report.pdf@10/42", documentId)
+    }
+
+    @Test
+    fun `shared with me document id round trips to the source drive identity`() {
+        val file = File(id = 6, driveId = 4963000, name = "Start_with_kDrive.pdf")
+
+        val documentId = CloudStorageProvider.createSharedWithMeFileDocumentId(userId = 3356077, file)!!
+
+        assertEquals(3356077, CloudStorageProvider.getUserId(documentId).toInt())
+        assertTrue(CloudStorageProvider.comeFromSharedWithMe(documentId))
+        assertEquals(4963000, CloudStorageProvider.getDriveFromDocId(documentId).id)
+        assertEquals(6, CloudStorageProvider.getFileIdFromDocumentId(documentId))
+    }
+
+    @Test
+    fun `document id is rejected for an invalid file identity`() {
+        val zeroIdFile = File(id = 0, driveId = 4963000, name = "colliding.pdf")
+        val zeroDriveFile = File(id = 6, driveId = 0, name = "colliding.pdf")
+
+        assertNull(CloudStorageProvider.createSharedWithMeFileDocumentId(userId = 7, zeroIdFile))
+        assertNull(CloudStorageProvider.createSharedWithMeFileDocumentId(userId = 7, zeroDriveFile))
+        assertNull(
+            CloudStorageProvider.createShareDocumentId(
+                zeroIdFile,
+                UserDrive(userId = 7, driveId = 99, sharedWithMe = false),
+            )
+        )
+    }
+
+    @Test
+    fun `current drive document id is rejected when the file belongs to another drive`() {
+        val file = File(id = 6, driveId = 4963000, name = "other-drive.pdf")
+
+        assertNull(
+            CloudStorageProvider.createShareDocumentId(
+                file,
+                UserDrive(userId = 7, driveId = 99, sharedWithMe = false),
+            )
+        )
     }
 }
