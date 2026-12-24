@@ -71,6 +71,7 @@ import io.sentry.Sentry
 import io.sentry.SentryEvent
 import io.sentry.SentryLevel
 import io.sentry.protocol.Message
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -239,6 +240,8 @@ class CloudStorageProvider : DocumentsProvider() {
             // A synchronous client reads the returned cursor once: a partial listing would look
             // like an empty or truncated folder forever. Fail explicitly instead.
             if (synchronous) requireListingIsCompleteForSynchronousCaller(listingContext, slotCursor)
+        } catch (exception: CancellationException) {
+            throw exception
         } catch (exception: IllegalStateException) {
             // Do not leave a failed listing behind: the next query must rebuild it.
             notificationUri?.let { removeChildDocumentSlotIf(it, slotCursor) }
@@ -383,6 +386,8 @@ class CloudStorageProvider : DocumentsProvider() {
                 // The waited listing may be an asynchronous one (DocumentsUI's listing of this
                 // folder): a partial result cannot be served as complete to a sync client.
                 requireListingIsCompleteForSynchronousCaller(listingContext, slotCursor)
+            } catch (exception: CancellationException) {
+                throw exception
             } catch (exception: IllegalStateException) {
                 // A slot whose listing is still running must stay claimed: removing it would
                 // let the next query start a second listing racing the first one while both
@@ -418,6 +423,8 @@ class CloudStorageProvider : DocumentsProvider() {
         if (synchronous) {
             try {
                 requireListingIsCompleteForSynchronousCaller(listingContext, slot.cursor)
+            } catch (exception: CancellationException) {
+                throw exception
             } catch (exception: IllegalStateException) {
                 removeChildDocumentSlotIf(notificationUri, slot.cursor)
                 throw exception
@@ -596,11 +603,7 @@ class CloudStorageProvider : DocumentsProvider() {
 
         val cursor = DocumentCursor(projection ?: DEFAULT_DOCUMENT_PROJECTION, isAutoCloseableJob = false)
 
-        if (currentParentDocumentId == null ||
-            currentParentDocumentId == getUserId(currentParentDocumentId!!) ||
-            getFileIdFromDocumentId(currentParentDocumentId!!) == SHARED_WITHME_FOLDER_ID ||
-            getFileIdFromDocumentId(currentParentDocumentId!!) == MY_SHARES_FOLDER_ID
-        ) {
+        if (searchParentIsNotSearchable()) {
             val errorText = context?.getString(R.string.cloudStorageQuerySearchImpossibleSelectDrive)
             cursor.extras = bundleOf(DocumentsContract.EXTRA_ERROR to errorText)
             return cursor
@@ -610,19 +613,39 @@ class CloudStorageProvider : DocumentsProvider() {
         val synchronous = shouldListSynchronously()
 
         val uri = DocumentCursor.createUri(context, "$rootId/search/$query")
-        val isNewSearch = uri != oldSearchUri
 
-        if (isNewSearch) {
-            oldSearchCursor?.close()
-            oldSearchUri = uri
-            oldSearchCursor = cursor
-        } else {
+        if (uri == oldSearchUri) {
             cursor.restore(oldSearchCursor!!)
             cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to false)
             cursor.setNotificationUri(context?.contentResolver, uri)
             return cursor
         }
 
+        oldSearchCursor?.close()
+        oldSearchUri = uri
+        oldSearchCursor = cursor
+
+        launchSearchListing(cursor, uri, query, parentDocumentId, synchronous)
+
+        cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to !synchronous)
+        cursor.setNotificationUri(context?.contentResolver, uri)
+        return cursor
+    }
+
+    /** Root, user id, and shared-with-me / my-shares entries are not searchable folders. */
+    private fun searchParentIsNotSearchable(): Boolean =
+        currentParentDocumentId == null ||
+            currentParentDocumentId == getUserId(currentParentDocumentId!!) ||
+            getFileIdFromDocumentId(currentParentDocumentId!!) == SHARED_WITHME_FOLDER_ID ||
+            getFileIdFromDocumentId(currentParentDocumentId!!) == MY_SHARES_FOLDER_ID
+
+    private fun launchSearchListing(
+        cursor: DocumentCursor,
+        uri: Uri,
+        query: String,
+        parentDocumentId: String,
+        synchronous: Boolean,
+    ) {
         val driveId = getDriveFromDocId(parentDocumentId).id
         val userId = getUserId(parentDocumentId)
         val userDrive = UserDrive(userId.toInt(), driveId, comeFromSharedWithMe(parentDocumentId))
@@ -639,31 +662,32 @@ class CloudStorageProvider : DocumentsProvider() {
                         // Notify even for an empty result set so that observing clients are always updated.
                         context?.contentResolver?.notifyChange(uri, null)
                     })
+                } catch (exception: CancellationException) {
+                    throw exception
                 } catch (exception: IllegalStateException) {
                     // An asynchronous listing fails inside its coroutine, outside the caller's
                     // try/catch below: drop the cached state here as well so a requery reruns
                     // the search instead of restoring the failed partial rows.
-                    if (oldSearchCursor === cursor) {
-                        oldSearchUri = null
-                        oldSearchCursor = null
-                    }
+                    dropSearchStateIfCurrent(cursor)
                     throw exception
                 }
             }
+        } catch (exception: CancellationException) {
+            throw exception
         } catch (exception: IllegalStateException) {
             // The search failed after its state was cached: drop it, when it still belongs to
             // this cursor, so a retry reruns the search instead of restoring the failed,
             // partial cursor as complete.
-            if (oldSearchCursor === cursor) {
-                oldSearchUri = null
-                oldSearchCursor = null
-            }
+            dropSearchStateIfCurrent(cursor)
             throw exception
         }
+    }
 
-        cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to !synchronous)
-        cursor.setNotificationUri(context?.contentResolver, uri)
-        return cursor
+    private fun dropSearchStateIfCurrent(cursor: DocumentCursor) {
+        if (oldSearchCursor === cursor) {
+            oldSearchUri = null
+            oldSearchCursor = null
+        }
     }
 
     override fun openDocumentThumbnail(
@@ -1472,7 +1496,7 @@ class CloudStorageProvider : DocumentsProvider() {
         /** Only removes the slot when it still serves [expected]'s listing, so a failed query cannot drop another query's slot. */
         private fun removeChildDocumentSlotIf(uri: Uri, expected: DocumentCursor): Boolean =
             synchronized(childDocumentSlotsLock) {
-                if (childDocumentSlots[uri]?.cursor === expected) childDocumentSlots.remove(uri) != null else false
+                childDocumentSlots[uri]?.cursor === expected && childDocumentSlots.remove(uri) != null
             }
 
         /**
