@@ -79,6 +79,7 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -89,6 +90,9 @@ import java.util.Date
 import java.util.UUID
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
@@ -218,7 +222,7 @@ class CloudStorageProvider : DocumentsProvider() {
 
         // A mutation only invalidates the folder it touched: drop this folder's slot if it was
         // invalidated, and leave unrelated in-flight listings (other folders) running.
-        notificationUri?.let { dropInvalidatedChildDocumentSlot(it, parentDocumentId) }
+        notificationUri?.let { dropInvalidatedChildDocumentSlot(parentDocumentId) }
 
         // Parsed before the slot handling: deciding what a synchronous caller gets from an
         // in-flight slot depends on the kind of folder being listed.
@@ -244,7 +248,7 @@ class CloudStorageProvider : DocumentsProvider() {
             throw exception
         } catch (exception: IllegalStateException) {
             // Do not leave a failed listing behind: the next query must rebuild it.
-            notificationUri?.let { removeChildDocumentSlotIf(it, slotCursor) }
+            removeChildDocumentSlotIf(slotCursor)
             throw exception
         }
 
@@ -252,11 +256,7 @@ class CloudStorageProvider : DocumentsProvider() {
         // concurrently by the listing job, other queries' restore copies and the client without
         // corrupting its position. Serve a snapshot projected on the requested columns instead.
         restoreSlotSnapshot(cursor, slotCursor, notificationUri, parentDocumentId)
-        // Invalidate the completed slot when the client closes this snapshot so the next listing
-        // starts fresh instead of serving stale rows, but keep an in-flight slot alive: its
-        // listing still fills it for the client's following requeries, and closing the snapshot
-        // must not restart the listing over and over.
-        cursor.onClosed = { if (!slotCursor.job.isActive) slotCursor.close() }
+        registerSnapshotCloseHandler(cursor, slotCursor)
         return cursor
     }
 
@@ -317,7 +317,7 @@ class CloudStorageProvider : DocumentsProvider() {
         // Slots only ever exist under a non-null notification URI: without one there is nothing
         // to claim and no way to register a fresh listing.
         val slot = notificationUri?.let {
-            claimChildDocumentSlot(it, slotCursor, parentDocumentId) { notifyChildDocumentsChanged(parentDocumentId) }
+            claimChildDocumentSlot(it, slotCursor, listingContext.sortType, parentDocumentId) { notifyChildDocumentsChanged(parentDocumentId) }
         } ?: return null
         return when {
             slot.cursor.job.isActive -> inFlightChildDocumentSlotCursor(
@@ -328,6 +328,17 @@ class CloudStorageProvider : DocumentsProvider() {
                 listingContext = listingContext,
                 parentDocumentId = parentDocumentId,
             )
+            slot.cursor.job.isCancelled || !slot.cursor.isListingComplete -> {
+                // A finished job does not guarantee a complete listing: a cancelled or failed
+                // listing (timeout, later-page error, invalidated slot) leaves partial rows
+                // behind. Discard such slots so both synchronous and asynchronous callers
+                // rebuild the folder instead of receiving incomplete rows as final results.
+                removeChildDocumentSlotIf(slot.cursor)
+                claimChildDocumentSlot(notificationUri, slotCursor, listingContext.sortType, parentDocumentId) {
+                    notifyChildDocumentsChanged(parentDocumentId)
+                }
+                null
+            }
             else -> completedChildDocumentSlotCursor(
                 slot = slot,
                 notificationUri = notificationUri,
@@ -351,9 +362,16 @@ class CloudStorageProvider : DocumentsProvider() {
         notificationUri: Uri?,
         parentDocumentId: String,
     ) {
-        val jobWasActive = slotCursor.job.isActive
-        cursor.restore(slotCursor)
-        cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to slotCursor.job.isActive)
+        // Rows and loading state must be captured atomically: the listing appends its final rows
+        // and completes right after. Reading the state first, under the same monitor the listing
+        // writer holds for its row writes (restore() takes it again, re-entrantly), guarantees
+        // that a snapshot marked complete actually contains the final successful result.
+        val jobWasActive = synchronized(slotCursor) {
+            val wasActive = slotCursor.job.isActive
+            cursor.restore(slotCursor)
+            wasActive
+        }
+        cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to jobWasActive)
         if (notificationUri == null) return
         cursor.setNotificationUri(context?.contentResolver, notificationUri)
         if (jobWasActive && !slotCursor.job.isActive) notifyChildDocumentsChanged(parentDocumentId)
@@ -393,12 +411,13 @@ class CloudStorageProvider : DocumentsProvider() {
                 // let the next query start a second listing racing the first one while both
                 // fill the folder. Only finished slots (failed, cancelled or incomplete) are
                 // dropped so the next query rebuilds them.
-                if (!slotCursor.job.isActive) removeChildDocumentSlotIf(notificationUri, slotCursor)
+                if (!slotCursor.job.isActive) removeChildDocumentSlotIf(slotCursor)
                 throw exception
             }
 
             SentryLog.i(TAG, "Restore cursor of the waited listing")
             restoreSlotSnapshot(cursor, slotCursor, notificationUri, parentDocumentId)
+            registerSnapshotCloseHandler(cursor, slotCursor)
             return cursor
         }
 
@@ -407,6 +426,7 @@ class CloudStorageProvider : DocumentsProvider() {
         // loads, and never answer "complete" with an empty cursor.
         SentryLog.i(TAG, "Query on a still loading slot")
         restoreSlotSnapshot(cursor, slotCursor, notificationUri, parentDocumentId)
+        registerSnapshotCloseHandler(cursor, slotCursor)
         return cursor
     }
 
@@ -418,15 +438,17 @@ class CloudStorageProvider : DocumentsProvider() {
         listingContext: FolderListingContext,
     ): Cursor {
         // A finished job does not guarantee a complete listing: a later page can fail, leaving
-        // partial rows and an incomplete folder. A synchronous caller must not receive those rows
-        // as complete: validate the slot first and discard it on failure so a retry rebuilds it.
+        // partial rows and an incomplete folder. Cancelled and failed slots are discarded by
+        // the caller before reaching here; a synchronous caller must additionally not receive
+        // a Realm-side incomplete listing as complete: validate it and discard it on failure
+        // so a retry rebuilds it.
         if (synchronous) {
             try {
                 requireListingIsCompleteForSynchronousCaller(listingContext, slot.cursor)
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: IllegalStateException) {
-                removeChildDocumentSlotIf(notificationUri, slot.cursor)
+                removeChildDocumentSlotIf(slot.cursor)
                 throw exception
             }
         }
@@ -434,6 +456,7 @@ class CloudStorageProvider : DocumentsProvider() {
         cursor.restore(slot.cursor)
         cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to false)
         cursor.setNotificationUri(context?.contentResolver, notificationUri)
+        registerSnapshotCloseHandler(cursor, slot.cursor)
         return cursor
     }
 
@@ -772,6 +795,11 @@ class CloudStorageProvider : DocumentsProvider() {
         FileController.getRealmInstance(createUserDrive(documentId)).use { realm ->
             FileController.getFileProxyById(getFileIdFromDocumentId(documentId), customRealm = realm)?.let { file ->
 
+                // Resolve the parent before deleting: deleteFile() and removeOrphanAndActivityFiles()
+                // can invalidate the managed Realm object, and reading file.parentId afterwards
+                // would throw even though the remote deletion succeeded.
+                val parentDocumentId = mutatedParentDocumentId(documentId, file) ?: currentParentDocumentId
+
                 // Delete
                 val apiResponse = FileController.deleteFile(file, realm, context = context)
 
@@ -781,7 +809,7 @@ class CloudStorageProvider : DocumentsProvider() {
                     FileController.removeOrphanAndActivityFiles(realm)
 
                     // Refresh
-                    scheduleRefresh(mutatedParentDocumentId(documentId, file) ?: currentParentDocumentId)
+                    scheduleRefresh(parentDocumentId)
 
                 } else {
                     throw RuntimeException("Delete document failed")
@@ -1333,18 +1361,32 @@ class CloudStorageProvider : DocumentsProvider() {
      * Executes a folder listing either synchronously (blocking until complete, with a timeout) or
      * asynchronously in [cloudScope], depending on [synchronous]. Completes the cursor's job when
      * the listing ends so that later queries know the slot can be restored.
+     *
+     * In both modes the listing runs with the cursor's job as its parent: invalidating or evicting
+     * the slot (which cancels the job) then cancels the running listing instead of leaving it
+     * filling a cursor no query will read. The job is completed only once the listing actually
+     * terminated.
      */
     private fun DocumentCursor.launchListing(synchronous: Boolean, block: suspend () -> Unit) {
         if (synchronous) {
-            runSynchronousListing(this) { runBlocking { block() } }
+            runSynchronousListing(this) { runBlocking { withContext(job) { block() } } }
         } else {
             cloudScope.launch(job) { block() }.invokeOnCompletion { job.complete() }
         }
     }
 
     private fun runSynchronousListing(cursor: DocumentCursor, block: () -> Unit) {
-        val future = syncListingExecutor.submit(block)
+        // The executor bounds both the number of concurrently running listings and the backlog;
+        // a saturated queue rejects the task instead of growing the pool without limit.
+        val future = try {
+            syncListingExecutor.submit(block)
+        } catch (exception: RejectedExecutionException) {
+            cursor.job.cancel()
+            throwCloudListingFailed("listing queue saturated")
+        }
         try {
+            // Wall-clock from submission, so it covers both the wait in the queue and the
+            // listing itself.
             future.get(SYNC_LISTING_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         } catch (exception: TimeoutException) {
             future.cancel(true)
@@ -1437,16 +1479,32 @@ class CloudStorageProvider : DocumentsProvider() {
 
         private var currentParentDocumentId: String? = null
 
-        // Completed or in-flight folder listings, keyed by the derivable tree children Uri. A
+        // Completed or in-flight folder listings, keyed by the derivable tree children Uri plus
+        // the effective sort type: a cached listing's row order comes from its sortType, so a
+        // requery with a different sort order must not receive another sort's cached rows. A
         // client requerying a folder (possibly with a different projection) is served from its
         // slot without restarting a listing or cancelling another folder's in-flight job.
         private const val MAX_CHILD_DOCUMENT_SLOTS = 8
         private const val SYNC_LISTING_TIMEOUT_SECONDS = 30L
         private const val MAX_ANCESTOR_NOTIFICATION_DEPTH = 20
-        private val childDocumentSlots = LinkedHashMap<Uri, ChildDocumentSlot>()
+        private const val MAX_SYNC_LISTING_THREADS = 4
+        private const val MAX_SYNC_LISTING_QUEUE = 8
+        private val childDocumentSlots = LinkedHashMap<ChildDocumentSlotKey, ChildDocumentSlot>()
         private val childDocumentSlotsLock = Any()
-        private val syncListingExecutor = Executors.newCachedThreadPool { runnable ->
-            Thread(runnable, "CloudStorageProvider-sync-listing")
+
+        // Bounds the synchronous listings: MAX_CHILD_DOCUMENT_SLOTS limits the cached slots, not
+        // how many listings may run at once, and an unbounded executor would let a burst of
+        // synchronous clients grow the thread pool without limit. A saturated queue rejects the
+        // task, failing the listing explicitly instead of queueing it forever (the listing
+        // timeout covers both the wait in the queue and the listing itself).
+        private val syncListingExecutor = ThreadPoolExecutor(
+            MAX_SYNC_LISTING_THREADS,
+            MAX_SYNC_LISTING_THREADS,
+            0L,
+            TimeUnit.MILLISECONDS,
+            LinkedBlockingQueue(MAX_SYNC_LISTING_QUEUE),
+        ) { runnable ->
+            Thread(runnable, "CloudStorageProvider-sync-listing").apply { isDaemon = true }
         }
 
         /** A folder listing slot: its serving cursor and the folder it lists (for targeted invalidation). */
@@ -1455,8 +1513,26 @@ class CloudStorageProvider : DocumentsProvider() {
             val parentDocumentId: String,
         )
 
+        /** Identifies a cached listing: which folder it lists and in which order its rows are sorted. */
+        private data class ChildDocumentSlotKey(
+            val uri: Uri,
+            val sortType: File.SortType,
+        )
+
         /**
-         * Atomically looks up an existing, non-closed slot for [uri] or registers [slotCursor] as
+         * Registers the invalidation policy every returned snapshot follows: closing the snapshot
+         * drops the slot it was served from (so the next listing starts fresh instead of serving
+         * stale rows) unless its listing is still running — that listing still fills the slot for
+         * the client's following requeries, and closing the snapshot must not restart the listing
+         * over and over. Only the served slot's own cursor is closed: a newer slot registered for
+         * the same folder is never invalidated by an older snapshot being closed.
+         */
+        private fun registerSnapshotCloseHandler(cursor: DocumentCursor, slotCursor: DocumentCursor) {
+            cursor.onClosed = { if (!slotCursor.job.isActive) slotCursor.close() }
+        }
+
+        /**
+         * Atomically looks up an existing, non-closed slot for [key] or registers [slotCursor] as
          * the new slot for a fresh listing, so two simultaneous cold queries cannot both claim
          * the same folder and launch listings. Returns the existing slot, or null when
          * [slotCursor] was registered and the caller must start the listing.
@@ -1464,12 +1540,13 @@ class CloudStorageProvider : DocumentsProvider() {
         private fun claimChildDocumentSlot(
             uri: Uri,
             slotCursor: DocumentCursor,
+            sortType: File.SortType,
             parentDocumentId: String,
             onListingCompleted: () -> Unit,
         ): ChildDocumentSlot? {
             val existing = synchronized(childDocumentSlotsLock) {
-                childDocumentSlots[uri]?.takeUnless { it.cursor.isClosed } ?: run {
-                    childDocumentSlots[uri] = ChildDocumentSlot(slotCursor, parentDocumentId)
+                childDocumentSlots[ChildDocumentSlotKey(uri, sortType)]?.takeUnless { it.cursor.isClosed } ?: run {
+                    childDocumentSlots[ChildDocumentSlotKey(uri, sortType)] = ChildDocumentSlot(slotCursor, parentDocumentId)
                     evictOldestChildDocumentSlotIfNeeded()
                     null
                 }
@@ -1494,20 +1571,26 @@ class CloudStorageProvider : DocumentsProvider() {
         }
 
         /** Only removes the slot when it still serves [expected]'s listing, so a failed query cannot drop another query's slot. */
-        private fun removeChildDocumentSlotIf(uri: Uri, expected: DocumentCursor): Boolean =
+        private fun removeChildDocumentSlotIf(expected: DocumentCursor): Boolean =
             synchronized(childDocumentSlotsLock) {
-                childDocumentSlots[uri]?.cursor === expected && childDocumentSlots.remove(uri) != null
+                childDocumentSlots.entries.removeAll { it.value.cursor === expected }
             }
 
         /**
-         * Drops [parentDocumentId]'s slot if a mutation invalidated it since the last query on
-         * this folder. Invalidation is tracked per folder, so unrelated in-flight listings
-         * (other folders) keep running.
+         * Drops the slots of [parentDocumentId] if a mutation invalidated them since the last
+         * query on this folder. Invalidation is tracked per folder, so unrelated in-flight
+         * listings (other folders) keep running. Every sort variant of the folder is dropped:
+         * their rows are stale alike.
          */
-        private fun dropInvalidatedChildDocumentSlot(uri: Uri, parentDocumentId: String) {
+        private fun dropInvalidatedChildDocumentSlot(parentDocumentId: String) {
             synchronized(childDocumentSlotsLock) {
                 if (invalidatedParents.remove(parentDocumentId)) {
-                    childDocumentSlots.remove(uri)?.cursor?.cancelJob()
+                    childDocumentSlots.entries
+                        .filter { it.value.parentDocumentId == parentDocumentId }
+                        .forEach { entry ->
+                            childDocumentSlots.remove(entry.key)
+                            entry.value.cursor.cancelJob()
+                        }
                 }
             }
         }
