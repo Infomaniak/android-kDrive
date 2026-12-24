@@ -378,6 +378,8 @@ object FileController {
             }
             try {
                 realm?.let(block) ?: getRealmInstance().use(block)
+            } catch (exception: CancellationException) {
+                throw exception
             } catch (exception: Exception) {
                 exception.printStackTrace()
                 Sentry.captureException(exception) { scope -> scope.setExtra("custom realm", "${realm != null}") }

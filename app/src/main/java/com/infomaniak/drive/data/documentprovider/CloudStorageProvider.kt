@@ -627,8 +627,16 @@ class CloudStorageProvider : DocumentsProvider() {
      * granted entries themselves. Unresolvable targets are refused instead of guessed.
      */
     private fun isDescendantOfMySharesTree(documentId: String): Boolean {
-        val fileId = runCatching { getFileIdFromDocumentId(documentId) }.getOrNull() ?: return false
-        val driveId = runCatching { getDriveFromDocId(documentId).id }.getOrNull() ?: return false
+        val fileId = try {
+            getFileIdFromDocumentId(documentId)
+        } catch (_: NumberFormatException) {
+            return false
+        }
+        val driveId = try {
+            getDriveFromDocId(documentId).id
+        } catch (_: NumberFormatException) {
+            return false
+        }
         // Shared entries are cached per drive: a malformed or drive-less target cannot
         // belong to the shared tree.
         if (driveId <= 0) return false
@@ -965,8 +973,8 @@ class CloudStorageProvider : DocumentsProvider() {
             // target cached under another user or drive could collide with an unrelated same-id
             // folder, and a cross-drive copy would silently land in the source drive. Refuse the
             // copy before calling the API, as moveDocument does.
-            if (!DocumentIds.isSameUserAndDrive(userDrive, createUserDrive(targetParentDocumentId))) {
-                throw IllegalStateException("Copy target outside the source user and drive")
+            check(DocumentIds.isSameUserAndDrive(userDrive, createUserDrive(targetParentDocumentId))) {
+                "Copy target outside the source user and drive"
             }
 
             val apiResponse = ApiRepository.duplicateFile(file, targetParentFileId)
@@ -1043,89 +1051,117 @@ class CloudStorageProvider : DocumentsProvider() {
         // follow the move. The target folder's path is resolved after the transaction so it
         // reflects the new location, like the in-app move flow does.
         val storedFile = file.getStoredFile(context, userDrive)
-        // A directory move must also relocate the offline copies of its descendants: folders
-        // are never offline themselves (bulk downloads skip directories), so the relocation
-        // below never runs for a directory move. Capture the offline leaves and their on-disk
-        // location before the transaction blanks their cached paths. Descendants unreachable
-        // through cached children links (an interrupted paginated refresh clears the parent's
-        // children without deleting the omitted rows) are still caught by their cached path.
-        val offlineDescendants = mutableListOf<Pair<File, IOFile?>>()
-        if (file.isFolder()) {
-            val visited = mutableSetOf(file.uid)
-            collectOfflineDescendants(file, visited) { descendant ->
-                offlineDescendants.add(descendant to descendant.getOfflineFile(context, userDrive.userId))
-            }
-            file.path.takeIf { it.isNotBlank() }?.let { oldPath ->
-                realm.where(File::class.java)
-                    .equalTo(File::driveId.name, file.driveId)
-                    .beginsWith(File::path.name, "$oldPath/")
-                    .equalTo(File::isOffline.name, true)
-                    .findAll()
-                    .forEach { descendant ->
-                        if (visited.add(descendant.uid)) {
-                            offlineDescendants.add(descendant to descendant.getOfflineFile(context, userDrive.userId))
-                        }
-                    }
-            }
-        }
+        val offlineDescendants = collectOfflineDescendantCopies(realm, file, context, userDrive)
 
-        realm.executeTransaction {
-            if (!file.isValid || !newParent.isValid) return@executeTransaction
+        realm.executeTransaction { moveFileToNewParent(realm, file, newParent) }
 
-            // Detach only the previous filesystem parent: other backlinks are virtual
-            // collections (Favorites, My Shares) whose membership is stored in children but
-            // does not change with a filesystem move.
-            file.localParent?.toList()?.firstOrNull { it.id == file.parentId && it.driveId == file.driveId }
-                ?.let { previousParent -> previousParent.children.remove(file) }
-            val oldPath = file.path
-            file.parentId = newParent.id
-            // The remote path changed: reset it so it is regenerated from the new ancestors.
-            file.path = ""
-            // Moving a directory also changes every descendant's remote path: blank the whole
-            // moved subtree's cached paths by walking drive-scoped children links, so it works
-            // even when the moved row itself has no cached path (a folder's path can be blank
-            // while a descendant still caches /Old/Folder/Sub/file). The old-path sweep below
-            // stays as a safety net for descendants that are not reachable through cached
-            // children links.
-            blankSubtreePaths(file, mutableSetOf(file.uid))
-            // The sweep must stay scoped to directory descendants and include the trailing
-            // separator: /A2/... shares a prefix with /A but is not inside the moved subtree,
-            // and a moved file has no subtree at all.
-            if (oldPath.isNotBlank() && file.isFolder()) {
-                realm.where(File::class.java)
-                    .equalTo(File::driveId.name, file.driveId)
-                    .beginsWith(File::path.name, "$oldPath/")
-                    .findAll()
-                    .forEach { descendant -> descendant.path = "" }
-            }
-            if (!newParent.children.contains(file)) newParent.children.add(file)
-        }
-
-        // Relocate the on-disk copy after the cached location changed, otherwise an offline
-        // file would be looked up under its new path while its data still sits at the old one.
-        // Renaming a moved directory's offline folder relocates its whole subtree on disk;
-        // nothing is relocated when the old copy cannot be resolved (blank cached path), like
-        // the in-app move flow (moveIfOfflineFileOrDelete).
-        if (file.isOffline) {
-            // A drive root's cached path can be blank and getRemotePath() skips generation for
-            // ROOT_ID, so newParent.getOfflineFile() would return null even though the target
-            // directory is well defined: the drive's offline directory itself.
-            val destinationFolder = if (newParent.id == Utils.ROOT_ID) {
-                IOFile(File.getOfflineFolder(context), "${userDrive.userId}/${newParent.driveId}")
-            } else {
-                newParent.getOfflineFile(context, userDrive.userId)
-            } ?: return
-            storedFile?.renameTo(IOFile(destinationFolder.path, file.name))
-        }
         // Keep the download cache of a non-offline file: getCacheFile() keys it on
         // userId/driveId/file id, none of which a move changes. Deleting it here would race
         // with getDataFile(), which holds CacheFileLocks over the same file while downloading,
         // and would only force a re-download.
+        if (file.isOffline && !relocateOfflineCopy(context, file, storedFile, newParent, userDrive)) return
+        relocateOfflineDescendantCopies(context, offlineDescendants, userDrive)
+    }
 
-        // Move the directory's offline descendants to their new location: the copies would
-        // otherwise be stranded under the old remote path, orphaned on disk and invisible in
-        // offline mode. Copies whose old location or new path cannot be resolved are left in
-        // place (fail-safe: they stay readable at the old location rather than disappearing).
+    // Collects the offline leaves of [file]'s subtree and their on-disk location: a directory
+    // move must also relocate the offline copies of its descendants, since folders are never
+    // offline themselves (bulk downloads skip directories). Descendants unreachable through
+    // cached children links (an interrupted paginated refresh clears the parent's children
+    // without deleting the omitted rows) are still caught by their cached path.
+    private fun collectOfflineDescendantCopies(
+        realm: Realm,
+        file: File,
+        context: Context,
+        userDrive: UserDrive,
+    ): MutableList<Pair<File, IOFile?>> {
+        val offlineDescendants = mutableListOf<Pair<File, IOFile?>>()
+        if (!file.isFolder()) return offlineDescendants
+
+        val visited = mutableSetOf(file.uid)
+        collectOfflineDescendants(file, visited) { descendant ->
+            offlineDescendants.add(descendant to descendant.getOfflineFile(context, userDrive.userId))
+        }
+        file.path.takeIf { it.isNotBlank() }?.let { oldPath ->
+            realm.where(File::class.java)
+                .equalTo(File::driveId.name, file.driveId)
+                .beginsWith(File::path.name, "$oldPath/")
+                .equalTo(File::isOffline.name, true)
+                .findAll()
+                .forEach { descendant ->
+                    if (visited.add(descendant.uid)) {
+                        offlineDescendants.add(descendant to descendant.getOfflineFile(context, userDrive.userId))
+                    }
+                }
+        }
+        return offlineDescendants
+    }
+
+    // Detach only the previous filesystem parent: other backlinks are virtual
+    // collections (Favorites, My Shares) whose membership is stored in children but
+    // does not change with a filesystem move.
+    private fun moveFileToNewParent(realm: Realm, file: File, newParent: File) {
+        if (!file.isValid || !newParent.isValid) return
+
+        file.localParent?.toList()?.firstOrNull { it.id == file.parentId && it.driveId == file.driveId }
+            ?.let { previousParent -> previousParent.children.remove(file) }
+        val oldPath = file.path
+        file.parentId = newParent.id
+        // The remote path changed: reset it so it is regenerated from the new ancestors.
+        file.path = ""
+        // Moving a directory also changes every descendant's remote path: blank the whole
+        // moved subtree's cached paths by walking drive-scoped children links, so it works
+        // even when the moved row itself has no cached path (a folder's path can be blank
+        // while a descendant still caches /Old/Folder/Sub/file). The old-path sweep below
+        // stays as a safety net for descendants that are not reachable through cached
+        // children links.
+        blankSubtreePaths(file, mutableSetOf(file.uid))
+        // The sweep must stay scoped to directory descendants and include the trailing
+        // separator: /A2/... shares a prefix with /A but is not inside the moved subtree,
+        // and a moved file has no subtree at all.
+        if (oldPath.isNotBlank() && file.isFolder()) {
+            realm.where(File::class.java)
+                .equalTo(File::driveId.name, file.driveId)
+                .beginsWith(File::path.name, "$oldPath/")
+                .findAll()
+                .forEach { descendant -> descendant.path = "" }
+        }
+        if (!newParent.children.contains(file)) newParent.children.add(file)
+    }
+
+    // Relocate the on-disk copy after the cached location changed, otherwise an offline
+    // file would be looked up under its new path while its data still sits at the old one.
+    // Renaming a moved directory's offline folder relocates its whole subtree on disk;
+    // nothing is relocated when the old copy cannot be resolved (blank cached path), like
+    // the in-app move flow (moveIfOfflineFileOrDelete). Returns false when the destination
+    // folder cannot be resolved, so the caller stops the whole relocation.
+    private fun relocateOfflineCopy(
+        context: Context,
+        file: File,
+        storedFile: IOFile?,
+        newParent: File,
+        userDrive: UserDrive,
+    ): Boolean {
+        // A drive root's cached path can be blank and getRemotePath() skips generation for
+        // ROOT_ID, so newParent.getOfflineFile() would return null even though the target
+        // directory is well defined: the drive's offline directory itself.
+        val destinationFolder = if (newParent.id == Utils.ROOT_ID) {
+            IOFile(File.getOfflineFolder(context), "${userDrive.userId}/${newParent.driveId}")
+        } else {
+            newParent.getOfflineFile(context, userDrive.userId)
+        } ?: return false
+        storedFile?.renameTo(IOFile(destinationFolder.path, file.name))
+        return true
+    }
+
+    // Move the directory's offline descendants to their new location: the copies would
+    // otherwise be stranded under the old remote path, orphaned on disk and invisible in
+    // offline mode. Copies whose old location or new path cannot be resolved are left in
+    // place (fail-safe: they stay readable at the old location rather than disappearing).
+    private fun relocateOfflineDescendantCopies(
+        context: Context,
+        offlineDescendants: List<Pair<File, IOFile?>>,
+        userDrive: UserDrive,
+    ) {
         offlineDescendants.forEach { (descendant, oldStoredFile) ->
             val oldFile = oldStoredFile?.takeIf { it.exists() } ?: return@forEach
             val newRemotePath = FileController.generateAndSavePath(descendant.id, descendant.driveId, userDrive)
