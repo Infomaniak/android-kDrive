@@ -286,6 +286,15 @@ dependencies {
     androidTestImplementation(libs.android.test.core)
     androidTestRuntimeOnly(libs.android.test.runner)
 
+    configurations.configureEach {
+        if (name.contains("AndroidTest", ignoreCase = true)) {
+            // The android-junit5 plugin injects the -junit6 variants of these artifacts (JUnit 6 is in use),
+            // which duplicate the explicitly declared ones and break checkDuplicateClasses.
+            exclude(group = "de.mannodermaus.junit5", module = "android-test-core-junit6")
+            exclude(group = "de.mannodermaus.junit5", module = "android-test-runner-junit6")
+        }
+    }
+
     implementation(core.coil.gif)
 
     // Compose

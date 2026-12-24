@@ -760,6 +760,11 @@ object FileController {
             }
         } else if (cursor == null) {
             onResponse(searchFiles(query, order, userDrive))
+        } else {
+            // A failed page in the middle of the pagination must not silently end the listing:
+            // its already emitted rows would be served as a complete result. Fail the listing
+            // instead (the provider drops its cached partial result on that failure).
+            error("kDrive cloud storage listing failed: search page failed")
         }
     }
 
