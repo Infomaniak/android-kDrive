@@ -58,6 +58,8 @@ import com.infomaniak.drive.data.cache.FolderFilesProvider
 import com.infomaniak.drive.data.models.File
 import com.infomaniak.drive.data.models.UploadFile
 import com.infomaniak.drive.data.models.UserDrive
+import com.infomaniak.drive.data.models.file.SpecialFolder.MyShares
+import com.infomaniak.drive.data.models.file.SpecialFolder.SharedWithMe
 import com.infomaniak.drive.utils.AccountUtils
 import com.infomaniak.drive.utils.CacheFileLocks
 import com.infomaniak.drive.utils.DownloadOfflineFileManager
@@ -186,7 +188,7 @@ class CloudStorageProvider : DocumentsProvider() {
                     val fileId = getFileIdFromDocumentId(documentId)
                     val userDrive = UserDrive(userId.toInt(), driveDocument.id, fromSharedWithMe)
                     FileController.getRealmInstance(userDrive).use { realm ->
-                        FileController.getFileProxyById(fileId, customRealm = realm)?.let { file ->
+                        FileController.getFileProxyByUid(realm, fileId, userDrive.driveId)?.let { file ->
                             addFile(file, documentId)
                         }
                     }
@@ -281,10 +283,10 @@ class CloudStorageProvider : DocumentsProvider() {
         val userId = getUserId(parentDocumentId).toInt()
         val driveId = getDriveFromDocId(parentDocumentId).id
         val sortType = getSortType(sortOrder)
-        val userDrive = UserDrive(userId, driveId, sharedWithMe = parentDocumentId.contains("$SHARED_WITHME_FOLDER_ID"))
+        val userDrive = UserDrive(userId, driveId, sharedWithMe = comeFromSharedWithMe(parentDocumentId))
         val isMySharesRoot = isSharedUri(parentDocumentId)
                 && fileFolderId == Utils.ROOT_ID
-                && parentDocumentId.contains("$MY_SHARES_FOLDER_ID")
+                && parentDocumentId.split(SEPARATOR).getOrNull(1) == MY_SHARES_FOLDER_ID.toString()
         val isRegularFolder = !isRootFolder && !isSharedWithMeFolder && !isMySharesDrive && !isMySharesRoot
 
         return FolderListingContext(
@@ -492,18 +494,32 @@ class CloudStorageProvider : DocumentsProvider() {
                     slotCursor.job.complete()
                 }
                 isSharedWithMeFolder -> slotCursor.launchListing(synchronous) {
-                    FileController.getRealmInstance(userDrive).use { realm ->
-                        FolderFilesProvider.getCloudStorageFiles(
-                            realm = realm,
+                    // The realm must belong to the user of the document id: the listing uses
+                    // that same account, not the currently selected one.
+                    val sharedWithMeUserDrive = UserDrive(userId, driveId, sharedWithMe = true)
+                    // This container has no drive: anchor the listing on the dedicated
+                    // shared-with-me root (SharedWithMe.id), like the SharedWithMe app screen's
+                    // loadSharedWithMeFiles does. A bare id=1 anchor would collide with a real
+                    // drive root cached in this multi-drive realm and re-parent shared entries
+                    // onto it, corrupting the cached relationships.
+                    FileController.createSharedWithMeFolderIfNeeded(sharedWithMeUserDrive)
+                    FolderFilesProvider.loadSharedWithMeFiles(
+                        FolderFilesProvider.FolderFilesProviderArgs(
                             folderId = Utils.ROOT_ID,
-                            userDrive = UserDrive(AccountUtils.currentUserId, AccountUtils.currentDriveId, sharedWithMe = true),
-                            sortType = sortType,
-                            transaction = { files, isComplete ->
-                                slotCursor.isListingComplete = isComplete
-                                slotCursor.addFiles(parentDocumentId, isSharedWithMeFolder = true)(files)
-                            },
+                            order = sortType,
+                            userDrive = sharedWithMeUserDrive,
                         )
+                    )
+                    FileController.getRealmInstance(sharedWithMeUserDrive).use { realm ->
+                        // loadSharedWithMeFiles does not surface its pagination outcome; the
+                        // cached root row records it instead (isComplete is written on the
+                        // final save of a complete listing), and it doubles as the complete
+                        // local-fallback signal when the remote listing fails.
+                        slotCursor.isListingComplete = FileController.getFileById(realm, SharedWithMe.id)?.isComplete == true
                     }
+                    slotCursor.addFiles(parentDocumentId, isSharedWithMeFolder = true)(
+                        FileController.getFilesFromCache(SharedWithMe.id, sharedWithMeUserDrive, sortType)
+                    )
                 }
                 isMySharesDrive -> {
                     slotCursor.addRootDrives(userId, MY_SHARES_FOLDER_ID)
@@ -545,35 +561,105 @@ class CloudStorageProvider : DocumentsProvider() {
         // inside their subtree; otherwise SAF relationship checks can be bypassed.
         val parentDocumentType = computeDocumentType(parentDocumentId)
         if (parentDocumentType !is CloudDocumentType.FileOrFolder) {
-            return isDocumentIdDescendantOf(parentDocumentId, documentId)
+            if (!DocumentIds.isChildOfVirtualContainer(parentDocumentId, documentId)) return false
+            // A prefix match alone would let a My Shares tree grant serve every file of the
+            // drive, shared or not: the target must belong to the shared tree cached in the
+            // drive's realm.
+            return when (parentDocumentType) {
+                is CloudDocumentType.MySharesFolder, is CloudDocumentType.DriveFromMySharesFolder ->
+                    isDescendantOfMySharesTree(documentId)
+                else -> true
+            }
         }
 
         // Folder from a Drive
         return when (val documentType = computeDocumentType(documentId)) {
             is CloudDocumentType.FileOrFolder -> isChildDocument(parentDocumentType, documentType)
-            else -> super.isChildDocument(parentDocumentId, documentId)
+            else -> false
         }
     }
 
     private fun isChildDocument(
         parentDocumentType: CloudDocumentType.FileOrFolder,
         documentType: CloudDocumentType.FileOrFolder,
-    ): Boolean = when {
-        parentDocumentType.userDrive == documentType.userDrive -> {
-            val userDrive = documentType.userDrive
-            FileController.getRealmInstance(userDrive).use { realm ->
-                val parentFolderProxy = FileController.getFileProxyById(parentDocumentType.fileId, customRealm = realm)
-                    ?: return@use false
-                val folderProxy = FileController.getFileProxyById(documentType.fileId, customRealm = realm)
-                    ?: return@use false
+    ): Boolean {
+        val userDrive = parentDocumentType.userDrive
+        if (userDrive != documentType.userDrive) return false
 
-                fun isDirectChild() = folderProxy.parentId == parentDocumentType.fileId
-                fun isGrandChild() = folderProxy.getRemotePath(userDrive).startsWith(parentFolderProxy.getRemotePath(userDrive))
+        return FileController.getRealmInstance(userDrive).use { realm ->
+            val parentFolderProxy = FileController.getFileProxyByUid(realm, parentDocumentType.fileId, userDrive.driveId)
+                ?: return@use false
+            val folderProxy = FileController.getFileProxyByUid(realm, documentType.fileId, userDrive.driveId)
+                ?: return@use false
 
-                return@use isDirectChild() || isGrandChild()
+            // Parent and child must belong to the same drive: file ids alone are ambiguous in
+            // multi-drive realms (e.g. the shared-with-me cache).
+            if (folderProxy.driveId != parentFolderProxy.driveId) return@use false
+
+            // Ancestry is verified by walking up parent links instead of comparing cached
+            // remote paths: renames, in-app moves and listing refreshes can leave cached paths
+            // stale, and generated paths can be polluted by drive-less virtual roots. Parent
+            // links are uid-scoped lookups (file id + drive id) and stay within one drive, so
+            // an ancestry that cannot be fully resolved is refused instead of guessed.
+            fun isAncestorOf(): Boolean {
+                var ancestorId = folderProxy.parentId
+                val visited = mutableSetOf(folderProxy.id)
+                repeat(MAX_ANCESTRY_DEPTH) {
+                    if (ancestorId == parentFolderProxy.id) return true
+                    if (ancestorId <= 0 || !visited.add(ancestorId)) return false
+                    val ancestor = FileController.getFileProxyByUid(realm, ancestorId, folderProxy.driveId)
+                        ?: return false
+                    ancestorId = ancestor.parentId
+                }
+                return false
             }
+
+            return@use isAncestorOf()
         }
-        else -> false
+    }
+
+    /**
+     * A My Shares tree grant must only serve documents that belong to the shared tree: the
+     * container's prefix checks accept any file of the drive, shared or not. Shared entries
+     * are cached per drive and re-parented onto the My Shares virtual root
+     * (SpecialFolder.MyShares.id), so membership is verified by walking the target's parent
+     * links up to a direct child of that root. Drive roots listed under the container are
+     * granted entries themselves. Unresolvable targets are refused instead of guessed.
+     */
+    private fun isDescendantOfMySharesTree(documentId: String): Boolean {
+        val fileId = try {
+            getFileIdFromDocumentId(documentId)
+        } catch (_: NumberFormatException) {
+            return false
+        }
+        val driveId = try {
+            getDriveFromDocId(documentId).id
+        } catch (_: NumberFormatException) {
+            return false
+        }
+        // Shared entries are cached per drive: a malformed or drive-less target cannot
+        // belong to the shared tree.
+        if (driveId <= 0) return false
+        // Drive roots are listed under the My Shares container itself.
+        if (fileId == Utils.ROOT_ID) return true
+
+        val userId = getUserId(documentId).toIntOrNull() ?: return false
+        return FileController.getRealmInstance(UserDrive(userId, driveId)).use { realm ->
+            val sharedRoot = FileController.getFileById(realm, MyShares.id) ?: return@use false
+            var current = FileController.getFileProxyByUid(realm, fileId, driveId) ?: return@use false
+            val visited = mutableSetOf(current.id)
+            repeat(MAX_ANCESTRY_DEPTH) {
+                // The backlink under the shared root is required: shared rows keep their real
+                // remote parentId even though they are listed by the shared root.
+                if (sharedRoot.children.where().equalTo(File::uid.name, current.uid).findFirst() != null) {
+                    return@use true
+                }
+                val parentId = current.parentId
+                if (parentId <= 0 || !visited.add(parentId)) return@use false
+                current = FileController.getFileProxyByUid(realm, parentId, driveId) ?: return@use false
+            }
+            false
+        }
     }
 
     private fun DocumentCursor.addFiles(
@@ -738,10 +824,11 @@ class CloudStorageProvider : DocumentsProvider() {
 
         val fileId = getFileIdFromDocumentId(documentId)
         val userId = getUserId(documentId)
+        val userDrive = createUserDrive(documentId)
 
-        return FileController.getRealmInstance(createUserDrive(documentId)).use { realm ->
+        return FileController.getRealmInstance(userDrive).use { realm ->
 
-            FileController.getFileProxyById(fileId, customRealm = realm)?.let { file ->
+            FileController.getFileProxyByUid(realm, fileId, userDrive.driveId)?.let { file ->
 
                 generateThumbnail(fileId, file, userId, signal)?.let { parcel ->
                     AssetFileDescriptor(parcel, 0, AssetFileDescriptor.UNKNOWN_LENGTH)
@@ -808,16 +895,20 @@ class CloudStorageProvider : DocumentsProvider() {
 
         val context = context ?: throw IllegalStateException("Delete document failed: missing Android Context")
 
-        FileController.getRealmInstance(createUserDrive(documentId)).use { realm ->
-            FileController.getFileProxyById(getFileIdFromDocumentId(documentId), customRealm = realm)?.let { file ->
+        val userDrive = createUserDrive(documentId)
+
+        FileController.getRealmInstance(userDrive).use { realm ->
+            FileController.getFileProxyByUid(realm, getFileIdFromDocumentId(documentId), userDrive.driveId)?.let { file ->
 
                 // Resolve the parent before deleting: deleteFile() and removeOrphanAndActivityFiles()
                 // can invalidate the managed Realm object, and reading file.parentId afterwards
                 // would throw even though the remote deletion succeeded.
                 val parentDocumentId = mutatedParentDocumentId(documentId, file) ?: currentParentDocumentId
 
-                // Delete
-                val apiResponse = FileController.deleteFile(file, realm, context = context)
+                // Delete. Pass this document's user drive: without it deleteFileAndChildrenRec
+                // falls back to bare-id cache lookups in the current account's realm, where
+                // colliding ids in the shared-with-me cache can delete the wrong drive's row.
+                val apiResponse = FileController.deleteFile(file, realm, userDrive = userDrive, context = context)
 
                 if (apiResponse.isSuccess()) {
 
@@ -841,7 +932,11 @@ class CloudStorageProvider : DocumentsProvider() {
         SentryLog.d(TAG, "renameDocument(), id=$documentId")
 
         FileController.getRealmInstance(createUserDrive(documentId)).use { realm ->
-            FileController.getFileProxyById(getFileIdFromDocumentId(documentId), customRealm = realm)?.let { file ->
+            FileController.getFileProxyByUid(
+                realm,
+                getFileIdFromDocumentId(documentId),
+                createUserDrive(documentId).driveId,
+            )?.let { file ->
 
                 // Rename
                 val apiResponse = FileController.renameFile(file, displayName, realm)
@@ -867,10 +962,20 @@ class CloudStorageProvider : DocumentsProvider() {
 
         return FileController.getRealmInstance(createUserDrive(sourceDocumentId)).use { realm ->
 
+            val userDrive = createUserDrive(sourceDocumentId)
             val fileId = getFileIdFromDocumentId(sourceDocumentId)
             val file =
-                FileController.getFileProxyById(fileId, customRealm = realm) ?: throw IllegalStateException("File not found")
+                FileController.getFileProxyByUid(realm, fileId, userDrive.driveId)
+                    ?: throw IllegalStateException("File not found")
             val targetParentFileId = getFileIdFromDocumentId(targetParentDocumentId)
+
+            // duplicateFile only sends the destination's numeric id under the source drive: a
+            // target cached under another user or drive could collide with an unrelated same-id
+            // folder, and a cross-drive copy would silently land in the source drive. Refuse the
+            // copy before calling the API, as moveDocument does.
+            check(DocumentIds.isSameUserAndDrive(userDrive, createUserDrive(targetParentDocumentId))) {
+                "Copy target outside the source user and drive"
+            }
 
             val apiResponse = ApiRepository.duplicateFile(file, targetParentFileId)
 
@@ -902,17 +1007,29 @@ class CloudStorageProvider : DocumentsProvider() {
 
             val fileNotFoundException = IllegalStateException("File not found")
 
+            val userDrive = createUserDrive(sourceDocumentId)
             val fileId = getFileIdFromDocumentId(sourceDocumentId)
-            val file = FileController.getFileProxyById(fileId, customRealm = realm) ?: throw fileNotFoundException
+            val file = FileController.getFileProxyByUid(realm, fileId, userDrive.driveId) ?: throw fileNotFoundException
 
             val targetParentFileId = getFileIdFromDocumentId(targetParentDocumentId)
+            val targetParentUserDrive = createUserDrive(targetParentDocumentId)
+
+            // moveFile only sends the destination's numeric id under the source drive: a target
+            // cached under another user or drive could collide with an unrelated same-id folder.
+            // Refuse the move before resolving the target or calling the API.
+            if (!DocumentIds.isSameUserAndDrive(userDrive, targetParentUserDrive)) {
+                throw fileNotFoundException
+            }
             val targetParentFile =
-                FileController.getFileProxyById(targetParentFileId, customRealm = realm) ?: throw fileNotFoundException
+                FileController.getFileProxyByUid(realm, targetParentFileId, targetParentUserDrive.driveId)
+                    ?: throw fileNotFoundException
 
             val apiResponse = ApiRepository.moveFile(file, targetParentFile)
 
             if (apiResponse.isSuccess()) {
-                realm.executeTransaction { file.deleteFromRealm() }
+                // Update the local entry instead of deleting it: removing the file would break
+                // SAF relationship checks (isChildDocument) until the next listing refresh.
+                moveFileLocally(realm, file, targetParentFile, userDrive)
 
                 // Refresh both folders: the file left the source and appeared in the target.
                 scheduleRefresh(sourceParentDocumentId)
@@ -924,6 +1041,166 @@ class CloudStorageProvider : DocumentsProvider() {
                 throw RuntimeException("Move document failed")
             }
         }
+    }
+
+    private fun moveFileLocally(realm: Realm, file: File, newParent: File, userDrive: UserDrive) {
+        val context = context ?: return
+
+        // Capture the on-disk location before the transaction updates the cached path: an
+        // offline file's copy lives in a folder derived from its old remote path and must
+        // follow the move. The target folder's path is resolved after the transaction so it
+        // reflects the new location, like the in-app move flow does.
+        val storedFile = file.getStoredFile(context, userDrive)
+        val offlineDescendants = collectOfflineDescendantCopies(realm, file, context, userDrive)
+
+        realm.executeTransaction { moveFileToNewParent(realm, file, newParent) }
+
+        // Keep the download cache of a non-offline file: getCacheFile() keys it on
+        // userId/driveId/file id, none of which a move changes. Deleting it here would race
+        // with getDataFile(), which holds CacheFileLocks over the same file while downloading,
+        // and would only force a re-download.
+        if (file.isOffline && !relocateOfflineCopy(context, file, storedFile, newParent, userDrive)) {
+            reconcileFailedOfflineRelocation(realm, listOf(file), userDrive)
+            return
+        }
+        relocateOfflineDescendantCopies(realm, context, offlineDescendants, userDrive)
+    }
+
+    // Collects the offline leaves of [file]'s subtree and their on-disk location: a directory
+    // move must also relocate the offline copies of its descendants, since folders are never
+    // offline themselves (bulk downloads skip directories). Descendants unreachable through
+    // cached children links (an interrupted paginated refresh clears the parent's children
+    // without deleting the omitted rows) are still caught by their cached path.
+    private fun collectOfflineDescendantCopies(
+        realm: Realm,
+        file: File,
+        context: Context,
+        userDrive: UserDrive,
+    ): MutableList<Pair<File, IOFile?>> {
+        val offlineDescendants = mutableListOf<Pair<File, IOFile?>>()
+        if (!file.isFolder()) return offlineDescendants
+
+        val visited = mutableSetOf(file.uid)
+        forEachDescendant(file, visited) { descendant ->
+            if (descendant.isOffline) {
+                offlineDescendants.add(descendant to descendant.getOfflineFile(context, userDrive.userId))
+            }
+        }
+        file.path.takeIf { it.isNotBlank() }?.let { oldPath ->
+            realm.where(File::class.java)
+                .equalTo(File::driveId.name, file.driveId)
+                .beginsWith(File::path.name, "$oldPath/")
+                .equalTo(File::isOffline.name, true)
+                .findAll()
+                .forEach { descendant ->
+                    if (visited.add(descendant.uid)) {
+                        offlineDescendants.add(descendant to descendant.getOfflineFile(context, userDrive.userId))
+                    }
+                }
+        }
+        return offlineDescendants
+    }
+
+    // Detach only the previous filesystem parent: other backlinks are virtual
+    // collections (Favorites, My Shares) whose membership is stored in children but
+    // does not change with a filesystem move.
+    private fun moveFileToNewParent(realm: Realm, file: File, newParent: File) {
+        if (!file.isValid || !newParent.isValid) return
+
+        file.localParent?.toList()?.firstOrNull { it.id == file.parentId && it.driveId == file.driveId }
+            ?.let { previousParent -> previousParent.children.remove(file) }
+        val oldPath = file.path
+        file.parentId = newParent.id
+        // The remote path changed: reset it so it is regenerated from the new ancestors.
+        file.path = ""
+        // Moving a directory also changes every descendant's remote path: blank the whole
+        // moved subtree's cached paths by walking drive-scoped children links, so it works
+        // even when the moved row itself has no cached path (a folder's path can be blank
+        // while a descendant still caches /Old/Folder/Sub/file). The old-path sweep below
+        // stays as a safety net for descendants that are not reachable through cached
+        // children links.
+        blankSubtreePaths(file, mutableSetOf(file.uid))
+        // The sweep must stay scoped to directory descendants and include the trailing
+        // separator: /A2/... shares a prefix with /A but is not inside the moved subtree,
+        // and a moved file has no subtree at all.
+        if (oldPath.isNotBlank() && file.isFolder()) {
+            realm.where(File::class.java)
+                .equalTo(File::driveId.name, file.driveId)
+                .beginsWith(File::path.name, "$oldPath/")
+                .findAll()
+                .forEach { descendant -> descendant.path = "" }
+        }
+        if (!newParent.children.contains(file)) newParent.children.add(file)
+    }
+
+    // Relocate the on-disk copy after the cached location changed, otherwise an offline
+    // file would be looked up under its new path while its data still sits at the old one.
+    // Renaming a moved directory's offline folder relocates its whole subtree on disk;
+    // nothing is relocated when the old copy cannot be resolved (blank cached path), like
+    // the in-app move flow (moveIfOfflineFileOrDelete). Returns false when the destination
+    // folder cannot be resolved, so the caller stops the whole relocation.
+    private fun relocateOfflineCopy(
+        context: Context,
+        file: File,
+        storedFile: IOFile?,
+        newParent: File,
+        userDrive: UserDrive,
+    ): Boolean {
+        // A drive root's cached path can be blank and getRemotePath() skips generation for
+        // ROOT_ID, so newParent.getOfflineFile() would return null even though the target
+        // directory is well defined: the drive's offline directory itself.
+        val destinationFolder = if (newParent.id == Utils.ROOT_ID) {
+            IOFile(File.getOfflineFolder(context), "${userDrive.userId}/${newParent.driveId}")
+        } else {
+            newParent.getOfflineFile(context, userDrive.userId)
+        } ?: return false
+        // A failed rename would leave the cached row pointing at a path whose data never
+        // moved: report the failure so the caller reconciles the offline state instead of
+        // claiming success. A null storedFile means there was no old copy to relocate.
+        return relocateStoredFile(storedFile, destinationFolder, file.name)
+    }
+
+    // A failed on-disk relocation leaves the cached row claiming an offline copy under its
+    // new path while the data still sits at the old one, making the copy inaccessible in
+    // offline mode. Clear the rows' offline flag so the cached state matches what is on
+    // disk; a later sync restores the offline copy when the remote still holds one. Rows are
+    // looked back up by uid: an id-only lookup is ambiguous in multi-drive realms.
+    private fun reconcileFailedOfflineRelocation(realm: Realm, files: List<File>, userDrive: UserDrive) {
+        realm.executeTransaction {
+            files.forEach { file ->
+                FileController.getFileProxyByUid(realm, file.id, userDrive.driveId)?.let { row ->
+                    if (row.isValid) row.isOffline = false
+                }
+            }
+        }
+    }
+
+    // Move the directory's offline descendants to their new location: the copies would
+    // otherwise be stranded under the old remote path, orphaned on disk and invisible in
+    // offline mode. Copies whose old location or new path cannot be resolved are left in
+    // place (fail-safe: they stay readable at the old location rather than disappearing).
+    // A failed rename is reconciled row by row instead of being reported as a success.
+    private fun relocateOfflineDescendantCopies(
+        realm: Realm,
+        context: Context,
+        offlineDescendants: List<Pair<File, IOFile?>>,
+        userDrive: UserDrive,
+    ) {
+        offlineDescendants.forEach { (descendant, oldStoredFile) ->
+            val oldFile = oldStoredFile?.takeIf { it.exists() } ?: return@forEach
+            val newRemotePath = FileController.generateAndSavePath(descendant.id, descendant.driveId, userDrive)
+            if (newRemotePath.isBlank()) return@forEach
+            val offlineFolder = IOFile(File.getOfflineFolder(context), "${userDrive.userId}/${descendant.driveId}")
+            val destinationFolder = IOFile(offlineFolder, newRemotePath.substringBeforeLast("/"))
+            if (!destinationFolder.exists()) destinationFolder.mkdirs()
+            if (!relocateStoredFile(oldFile, destinationFolder, descendant.name)) {
+                reconcileFailedOfflineRelocation(realm, listOf(descendant), userDrive)
+            }
+        }
+    }
+
+    private fun blankSubtreePaths(file: File, visited: MutableSet<String>) {
+        forEachDescendant(file, visited) { descendant -> descendant.path = "" }
     }
 
     private fun createNewFolder(parentDocumentId: String, displayName: String): String {
@@ -1237,36 +1514,7 @@ class CloudStorageProvider : DocumentsProvider() {
         job = cursor.job
     }
 
-    private fun isDocumentIdDescendantOf(parentDocumentId: String, documentId: String): Boolean {
-        if (parentDocumentId == documentId) return false
-        return documentId.startsWith(parentDocumentId + SEPARATOR)
-    }
-
-    private fun computeDocumentType(documentId: String): CloudDocumentType {
-        val userId = getUserId(documentId)
-        if (documentId == userId) return CloudDocumentType.RootFolder
-
-        val fileFolderId = getFileIdFromDocumentId(documentId)
-        val isMySharesRoot = isSharedUri(documentId)
-                && fileFolderId == Utils.ROOT_ID
-                && documentId.split("/").getOrNull(1) == MY_SHARES_FOLDER_ID.toString()
-
-        if (isMySharesRoot) return CloudDocumentType.DriveFromMySharesFolder
-
-        return when (fileFolderId) {
-            SHARED_WITHME_FOLDER_ID -> CloudDocumentType.SharedWithMeFolder
-            MY_SHARES_FOLDER_ID -> CloudDocumentType.MySharesFolder
-            Utils.ROOT_ID -> CloudDocumentType.DriveFolder
-            else -> {
-                val userDrive = UserDrive(
-                    userId = userId.toInt(),
-                    driveId = getDriveFromDocId(documentId).id,
-                    sharedWithMe = comeFromSharedWithMe(documentId)
-                )
-                CloudDocumentType.FileOrFolder(fileFolderId, userDrive = userDrive)
-            }
-        }
-    }
+    private fun computeDocumentType(documentId: String): CloudDocumentType = DocumentIds.computeDocumentType(documentId)
 
     /**
      * Third-party SAF clients (which do not hold android.permission.MANAGE_DOCUMENTS) read the
@@ -1467,8 +1715,8 @@ class CloudStorageProvider : DocumentsProvider() {
         when {
             listingContext.isRegularFolder -> requireListingIsComplete(listingContext.fileFolderId, listingContext.userDrive)
             listingContext.isSharedWithMeFolder -> requireListingIsComplete(
-                Utils.ROOT_ID,
-                UserDrive(AccountUtils.currentUserId, AccountUtils.currentDriveId, sharedWithMe = true),
+                SharedWithMe.id,
+                UserDrive(listingContext.userId, listingContext.driveId, sharedWithMe = true),
                 failIfMissing = false,
             )
             listingContext.isMySharesRoot && !listingCursor.isListingComplete ->
@@ -1476,22 +1724,50 @@ class CloudStorageProvider : DocumentsProvider() {
         }
     }
 
-    internal data class DriveDocument(val name: String, val id: Int)
-
     companion object {
+
+        // Renames [storedFile] into [destinationFolder]. Visible for tests: the rename outcome
+        // drives the offline-state reconciliation on failed relocations.
+        internal fun relocateStoredFile(storedFile: IOFile?, destinationFolder: IOFile, fileName: String): Boolean {
+            return storedFile == null || storedFile.renameTo(IOFile(destinationFolder.path, fileName))
+        }
+
+        // Walks a cached subtree through drive-scoped children links and visits each descendant,
+        // guarding against parent/child cycles. A child is only followed when it actually owns
+        // the parent link (matching id and drive), like the parent validation in generatePath:
+        // same-drive rows linked through virtual collections are not filesystem ancestors.
+        // Visible for tests: the ancestry rules drive offline relocation and path invalidation.
+        internal fun forEachDescendant(
+            file: File,
+            visited: MutableSet<String> = mutableSetOf(file.uid),
+            action: (File) -> Unit,
+        ) {
+            file.children.toList().forEach { child ->
+                if (
+                    child.driveId == file.driveId &&
+                    child.parentId == file.id &&
+                    visited.add(child.uid)
+                ) {
+                    action(child)
+                    forEachDescendant(child, visited, action)
+                }
+            }
+        }
 
         const val THUMBNAIL_CACHE_DIRECTORY = "thumbnails"
         private val mutex = Mutex()
 
         private const val TAG = "CloudStorageProvider"
-        private const val SEPARATOR = "/"
-        private const val DRIVE_SEPARATOR = "@"
-        private const val MY_SHARES_FOLDER_ID = -1
-        private const val SHARED_WITHME_FOLDER_ID = -2
+        private const val SEPARATOR = DocumentIds.SEPARATOR
+        private const val DRIVE_SEPARATOR = DocumentIds.DRIVE_SEPARATOR
+        private const val MY_SHARES_FOLDER_ID = DocumentIds.MY_SHARES_FOLDER_ID
+        private const val SHARED_WITHME_FOLDER_ID = DocumentIds.SHARED_WITHME_FOLDER_ID
         private const val PREFS_NAME = "cloud_storage_provider"
         private const val KEY_PROVIDER_DISABLED = "provider_disabled"
 
-        private val SHARED_URI_REGEX = Regex("\\d+/-\\d+/.+$DRIVE_SEPARATOR\\d+/\\d+")
+        // Bound for the parent-link walk in isChildDocument: a real ancestry is far shorter,
+        // so exceeding it (or a cycle) refuses the check instead of looping forever.
+        private const val MAX_ANCESTRY_DEPTH = 64
 
         private var currentParentDocumentId: String? = null
 
@@ -1681,25 +1957,16 @@ class CloudStorageProvider : DocumentsProvider() {
             }
         }
 
-        internal fun getUserId(documentId: String) = documentId.substringBefore(SEPARATOR)
+        private fun getUserId(documentId: String) = DocumentIds.getUserId(documentId)
 
-        internal fun getFileIdFromDocumentId(documentId: String) = documentId.substringAfterLast(SEPARATOR).toInt()
+        private fun getFileIdFromDocumentId(documentId: String) = DocumentIds.getFileIdFromDocumentId(documentId)
 
-        private fun createFileDocumentId(parentDocumentId: String, fileId: Int): String {
-            return parentDocumentId.substringBeforeLast(SEPARATOR) + SEPARATOR + fileId.toString()
-        }
+        private fun createFileDocumentId(parentDocumentId: String, fileId: Int, parent: String? = null): String =
+            DocumentIds.createFileDocumentId(parentDocumentId, fileId, parent)
 
-        private fun isSharedUri(documentId: String) = documentId.matches(SHARED_URI_REGEX)
+        private fun isSharedUri(documentId: String) = DocumentIds.isSharedUri(documentId)
 
-        internal fun getDriveFromDocId(documentId: String): DriveDocument {
-            val parentDocumentId = documentId.substringBeforeLast(SEPARATOR)
-            return if (documentId.contains(DRIVE_SEPARATOR)) {
-                val drivePath = parentDocumentId.substringAfter(SEPARATOR)
-                val driveName = drivePath.substringBeforeLast(DRIVE_SEPARATOR)
-                val driveId = drivePath.substringAfterLast(DRIVE_SEPARATOR).toInt()
-                DriveDocument(name = driveName, id = driveId)
-            } else DriveDocument(name = "", id = -1)
-        }
+        private fun getDriveFromDocId(documentId: String): DriveDocument = DocumentIds.getDriveFromDocId(documentId)
 
         private fun getSortType(sortOrder: String?): File.SortType {
             return when (sortOrder) {
@@ -1744,8 +2011,7 @@ class CloudStorageProvider : DocumentsProvider() {
             }
         }
 
-        internal fun comeFromSharedWithMe(documentId: String): Boolean =
-            documentId.split("/").getOrNull(1) == SHARED_WITHME_FOLDER_ID.toString()
+        private fun comeFromSharedWithMe(documentId: String): Boolean = DocumentIds.comeFromSharedWithMe(documentId)
 
         private fun createUserDrive(documentId: String): UserDrive =
             UserDrive(
