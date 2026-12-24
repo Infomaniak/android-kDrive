@@ -25,6 +25,7 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import androidx.core.net.toFile
 import androidx.core.net.toUri
+import com.infomaniak.core.common.flowOnNewHandlerThread
 import com.infomaniak.core.common.utils.SECONDS_IN_A_DAY
 import com.infomaniak.core.common.utils.format
 import com.infomaniak.core.network.models.exceptions.NetworkException
@@ -49,6 +50,8 @@ import io.realm.kotlin.toFlow
 import io.sentry.Sentry
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
@@ -338,11 +341,15 @@ open class UploadFile(
             }
         }
 
-        fun getCurrentUserPendingUploadFilesCountFlow(folderId: Int?): Flow<Int> {
-            return getCurrentUserPendingUploads(getRealmInstance(), folderId)
-                .toFlow()
-                .map(Collection<*>::count)
-        }
+        internal fun getCurrentUserPendingUploadCountsFlow(folderId: Int?): Flow<PendingUploadCounts> = flow {
+            getRealmInstance().use { realm ->
+                emitAll(
+                    getCurrentUserPendingUploads(realm, folderId)
+                        .toFlow()
+                        .map { it.pendingUploadCounts() }
+                )
+            }
+        }.flowOnNewHandlerThread(name = "Realm-pendingUploadCounts")
 
         fun getAllUploadedFiles(type: String = Type.SYNC.name): List<UploadFile>? = getRealmInstance().use { realm ->
             realm.uploadTable
@@ -459,4 +466,17 @@ open class UploadFile(
             }
         }
     }
+}
+
+internal data class PendingUploadCounts(val remaining: Int, val failed: Int)
+
+internal fun Iterable<UploadFile>.pendingUploadCounts(): PendingUploadCounts {
+    var remaining = 0
+    var failed = 0
+    forEach { upload ->
+        if (upload.uploadAt == null && upload.deletedAt == null) {
+            if (upload.uploadError == null) remaining++ else failed++
+        }
+    }
+    return PendingUploadCounts(remaining = remaining, failed = failed)
 }
