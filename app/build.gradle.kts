@@ -204,8 +204,6 @@ dependencies {
 
     implementation(core.kotlinx.serialization.json)
 
-    implementation(project(":Core:Legacy"))
-
     // Compose
     implementation(platform(core.compose.bom))
     implementation(core.activity.compose)
