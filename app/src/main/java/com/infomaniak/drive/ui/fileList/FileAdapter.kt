@@ -37,6 +37,7 @@ import com.infomaniak.core.ui.view.utils.toPx
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.models.AppSettings
 import com.infomaniak.drive.data.models.File
+import com.infomaniak.drive.data.models.upload.UploadError
 import com.infomaniak.drive.databinding.CardviewFileGridBinding
 import com.infomaniak.drive.databinding.CardviewFileListBinding
 import com.infomaniak.drive.databinding.CardviewFolderGridBinding
@@ -71,7 +72,7 @@ open class FileAdapter(
     var onEmptyList: (() -> Unit)? = null
     var onFileClicked: ((file: File) -> Unit)? = null
     var onMenuClicked: ((selectedFile: File) -> Unit)? = null
-    var onStopUploadButtonClicked: ((fileName: String) -> Unit)? = null
+    var onStopUploadButtonClicked: ((file: File) -> Unit)? = null
 
     var isSelectingFolder = false
     var navigationRestrictions = FolderNavigationRestrictions()
@@ -216,13 +217,6 @@ open class FileAdapter(
         }
     }
 
-    fun deleteByFileName(fileName: String) {
-        if (!fileList.isManaged) {
-            val position = indexOf(fileName)
-            if (position >= 0) deleteAt(position)
-        }
-    }
-
     private fun indexOf(fileId: Int) = fileList.indexOfFirst { it.id == fileId }
 
     fun indexOf(fileName: String) = fileList.indexOfFirst { it.name == fileName }
@@ -356,7 +350,7 @@ open class FileAdapter(
 
     private fun FileItemViewHolder.displayStopUploadButton(file: File) {
         stopUploadButton?.apply {
-            setOnClickListener { onStopUploadButtonClicked?.invoke(file.name) }
+            setOnClickListener { onStopUploadButtonClicked?.invoke(file) }
             isVisible = true
         }
     }
@@ -428,6 +422,8 @@ open class FileAdapter(
         } else {
             val enable = file.currentProgress > 0 && binding.root.context.isSyncActive()
             val title = when {
+                file.uploadError != null -> UploadError.entries
+                    .firstOrNull { it.name == file.uploadError }?.messageRes ?: R.string.uploadErrorTitle
                 enable -> R.string.uploadInProgressTitle
                 pendingWifiConnection -> R.string.uploadNetworkErrorWifiRequired
                 else -> R.string.uploadInProgressPending

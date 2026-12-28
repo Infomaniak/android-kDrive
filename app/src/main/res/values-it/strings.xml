@@ -787,6 +787,7 @@
     <string name="uploadPausedDescription">Alcuni caricamenti sono ancora in corso in kDrive. Aprite l’app e mantenete il dispositivo connesso per accelerare il caricamento.</string>
     <string name="uploadPausedTitle">Pausa importazione</string>
     <string name="uploadPermissionError">Permessi aggiuntivi richiesti</string>
+    <string name="uploadSourceUnavailableError">Il file di origine non esiste più o non è possibile accedervi</string>
     <string name="urlUserReportAndroid">https://feedback.userreport.com/761c3930-850f-4d5b-805a-703ff4b832aa/</string>
     <string name="userDriveRemoveDescription">L’utente non avrà più accesso a questo kDrive.</string>
     <string name="userInviteByEmail">Invita tramite e-mail</string>

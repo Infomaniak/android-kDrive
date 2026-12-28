@@ -40,6 +40,7 @@ import com.infomaniak.drive.data.api.ApiRepository.uploadEmptyFile
 import com.infomaniak.drive.data.api.ApiRoutes.uploadChunkUrl
 import com.infomaniak.drive.data.models.UploadFile
 import com.infomaniak.drive.data.models.drive.Drive.MaintenanceReason
+import com.infomaniak.drive.data.models.upload.UploadError
 import com.infomaniak.drive.data.models.upload.UploadSession
 import com.infomaniak.drive.data.models.upload.ValidChunks
 import com.infomaniak.drive.data.services.UploadWorker
@@ -142,20 +143,21 @@ class UploadTask(
                 scope.setExtra("fileModifiedAt", "${uploadFile.fileModifiedAt.time}")
                 scope.setExtra("fileCreatedAt", "${uploadFile.fileCreatedAt?.time}")
             }
-            if (uploadFile.isSchemeFile()) Dispatchers.IO { uploadFile.getUriObject().toFile().delete() }
-            uploadFile.deleteIfExists(keepFile = uploadFile.isSync())
+            if (uploadFile.isSync() && uploadFile.isSchemeFile()) Dispatchers.IO { uploadFile.getUriObject().toFile().delete() }
+            uploadFile.retainOrDeleteAfterFailure(UploadError.UNKNOWN)
         } catch (exception: FileNotFoundException) {
-            uploadFile.deleteIfExists(keepFile = uploadFile.isSync())
+            uploadFile.retainOrDeleteAfterFailure(UploadError.SOURCE_UNAVAILABLE)
             SentryLog.w(TAG, "file not found", exception)
             Sentry.captureException(exception) { scope -> scope.level = SentryLevel.WARNING }
         } catch (exception: UploadNotTerminated) {
+            uploadFile.setUploadError(UploadError.TEMPORARY)
             SentryLog.w(TAG, "upload not terminated", exception)
             Sentry.captureException(exception) { scope -> scope.level = SentryLevel.WARNING }
         } catch (exception: QuotaExceededException) {
             if (UploadFile.getAppSyncSettings()?.driveId == uploadFile.driveId) {
                 throw exception
             }
-            uploadFile.deleteIfExists()
+            uploadFile.retainOrDeleteAfterFailure(UploadError.QUOTA_EXCEEDED)
         } catch (exception: Exception) {
             exception.printStackTrace()
             throw exception

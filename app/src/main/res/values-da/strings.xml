@@ -787,6 +787,7 @@
     <string name="uploadPausedDescription">Nogle uploads er stadig i gang i kDrive. Åbn appen og hold enheden tilsluttet for at fremskynde upload.</string>
     <string name="uploadPausedTitle">Upload suspenderet</string>
     <string name="uploadPermissionError">Yderligere tilladelser anmodet</string>
+    <string name="uploadSourceUnavailableError">Kildefilen findes ikke længere, eller den kan ikke tilgås</string>
     <string name="urlUserReportAndroid">https://feedback.userreport.com/1d484922-97e1-4a43-a4c9-4d19bc1b5494/</string>
     <string name="userDriveRemoveDescription">Brugeren vil ikke længere have adgang til denne kDrive.</string>
     <string name="userInviteByEmail">Inviter via e-mail</string>

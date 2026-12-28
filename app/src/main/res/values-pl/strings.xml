@@ -861,6 +861,7 @@
     <string name="uploadPausedDescription">Niektóre przesyłania są nadal w toku w kDrive. Otwórz aplikację i utrzymuj urządzenie podłączone, aby przyspieszyć przesyłanie.</string>
     <string name="uploadPausedTitle">Przesyłanie wstrzymane</string>
     <string name="uploadPermissionError">Zażądano dodatkowych uprawnień</string>
+    <string name="uploadSourceUnavailableError">Plik źródłowy już nie istnieje lub nie można uzyskać do niego dostępu</string>
     <string name="urlUserReportAndroid">https://feedback.userreport.com/1d484922-97e1-4a43-a4c9-4d19bc1b5494/</string>
     <string name="userDriveRemoveDescription">Użytkownik nie będzie już miał dostępu do tego kDrive.</string>
     <string name="userInviteByEmail">Zaproś przez e-mail</string>

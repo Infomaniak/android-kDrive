@@ -787,6 +787,7 @@
     <string name="uploadPausedDescription">Sommige uploads zijn nog bezig in kDrive. Open de app en houd het apparaat verbonden om de upload te versnellen.</string>
     <string name="uploadPausedTitle">Uploaden gepauzeerd</string>
     <string name="uploadPermissionError">Aanvullende toestemmingen aangevraagd</string>
+    <string name="uploadSourceUnavailableError">Het bronbestand bestaat niet meer of is niet toegankelijk</string>
     <string name="urlUserReportAndroid">https://feedback.userreport.com/1d484922-97e1-4a43-a4c9-4d19bc1b5494/</string>
     <string name="userDriveRemoveDescription">Gebruiker zal niet langer toegang hebben tot deze kDrive.</string>
     <string name="userInviteByEmail">Uitnodigen via e-mail</string>

@@ -787,6 +787,7 @@
     <string name="uploadPausedDescription">Κάποιες μεταφορτώσεις εξακολουθούν να βρίσκονται σε εξέλιξη στο kDrive. Ανοίξτε την εφαρμογή και κρατήστε τη συσκευή συνδεδεμένη για να επιταχύνετε τη μεταφόρτωση.</string>
     <string name="uploadPausedTitle">Η μεταφόρτωση ανεστάλη</string>
     <string name="uploadPermissionError">Ζητούνται πρόσθετες άδειες</string>
+    <string name="uploadSourceUnavailableError">Το αρχείο προέλευσης δεν υπάρχει πλέον ή δεν είναι προσβάσιμο</string>
     <string name="urlUserReportAndroid">https://feedback.userreport.com/1d484922-97e1-4a43-a4c9-4d19bc1b5494/</string>
     <string name="userDriveRemoveDescription">Ο χρήστης δεν θα έχει πλέον πρόσβαση σε αυτό το kDrive.</string>
     <string name="userInviteByEmail">Πρόσκληση μέσω email</string>

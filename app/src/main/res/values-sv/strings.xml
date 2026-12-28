@@ -787,6 +787,7 @@
     <string name="uploadPausedDescription">Vissa uppladdningar pågår fortfarande i kDrive. Öppna appen och håll enheten ansluten för att påskynda uppladdningen.</string>
     <string name="uploadPausedTitle">Uppladdning pausad</string>
     <string name="uploadPermissionError">Ytterligare behörigheter begärs</string>
+    <string name="uploadSourceUnavailableError">Källfilen finns inte längre eller går inte att komma åt</string>
     <string name="urlUserReportAndroid">https://feedback.userreport.com/1d484922-97e1-4a43-a4c9-4d19bc1b5494/</string>
     <string name="userDriveRemoveDescription">Användaren kommer inte längre att ha tillgång till detta kDrive.</string>
     <string name="userInviteByEmail">Bjud in via e-post</string>
