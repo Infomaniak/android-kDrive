@@ -29,6 +29,13 @@ import com.infomaniak.drive.data.models.SaveExternalEvent
 import com.infomaniak.drive.data.models.SaveExternalReducer
 import com.infomaniak.drive.data.models.SaveExternalSource
 import com.infomaniak.drive.data.models.SaveExternalState
+import com.infomaniak.drive.data.models.drive.Drive
+
+data class SaveExternalInitializationResult(
+    val state: SaveExternalState,
+    val effects: List<SaveExternalEffect>,
+    val selectedDrive: Drive?,
+)
 
 class SaveExternalFilesViewModel(
     private val savedStateHandle: SavedStateHandle,
@@ -46,7 +53,7 @@ class SaveExternalFilesViewModel(
         private set
 
     private var reducer: SaveExternalReducer? = null
-    private var pendingPickerEvent: SaveExternalEvent? = null
+    private val pendingEvents = mutableListOf<Pair<SaveExternalEvent, Drive?>>()
 
     val currentState: SaveExternalState
         get() = _state.value ?: SaveExternalState(null, null)
@@ -75,24 +82,29 @@ class SaveExternalFilesViewModel(
         source: SaveExternalSource,
         environment: SaveExternalEnvironment,
         isPublicShare: Boolean,
-    ): SaveExternalEffect? {
+    ): SaveExternalInitializationResult {
         val newReducer = SaveExternalReducer(source, isPublicShare, environment)
+        var newState = state
+        var selectedDrive: Drive? = null
+        val effects = mutableListOf<SaveExternalEffect>()
+        pendingEvents.forEach { (event, drive) ->
+            val reduction = newReducer.reduce(newState, event)
+            newState = reduction.state
+            reduction.effect?.let(effects::add)
+            if (drive != null && event is SaveExternalEvent.DriveSelected && newState.pickerDrive == event.drive) {
+                selectedDrive = drive
+            }
+        }
+        pendingEvents.clear()
         reducer = newReducer
         isInitialized = true
-        val pendingReduction = pendingPickerEvent?.let { newReducer.reduce(state, it) }
-        pendingPickerEvent = null
-        updateState(pendingReduction?.state ?: state)
-        return pendingReduction?.effect
+        updateState(newState)
+        return SaveExternalInitializationResult(newState, effects, selectedDrive)
     }
 
-    fun dispatch(event: SaveExternalEvent): SaveExternalEffect? {
+    fun dispatch(event: SaveExternalEvent, drive: Drive? = null): SaveExternalEffect? {
         if (!isInitialized) {
-            if (event is SaveExternalEvent.PickerOk ||
-                event == SaveExternalEvent.PickerMalformed ||
-                event == SaveExternalEvent.PickerCanceled
-            ) {
-                pendingPickerEvent = event
-            }
+            pendingEvents.add(event to drive)
             return null
         }
         return dispatchInitialized(event)

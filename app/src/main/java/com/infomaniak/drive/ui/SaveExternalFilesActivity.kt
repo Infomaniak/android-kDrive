@@ -112,6 +112,7 @@ class SaveExternalFilesActivity : BaseActivity() {
     private lateinit var backgroundUploadPermissions: DrivePermissions
     private var currentUri: Uri? = null
     private var isMultiple = false
+    private var isApplyingInitialization = false
 
     private val selectFolderResultLauncher = registerForActivityResult(StartActivityForResult()) { result ->
         if (result.resultCode != RESULT_OK) {
@@ -220,6 +221,7 @@ class SaveExternalFilesActivity : BaseActivity() {
         saveExternalFilesViewModel.startInitialization()
         binding.saveButton.isEnabled = false
         binding.selectPath.isEnabled = false
+        binding.selectDrive.isEnabled = false
         lifecycleScope.launch {
             val initialization = withContext(Dispatchers.IO) {
                 val source = createSaveExternalSource()
@@ -236,15 +238,33 @@ class SaveExternalFilesActivity : BaseActivity() {
                 DestinationInitialization(state, source, environment, pickerDrive)
             }
 
-            selectDriveViewModel.selectedUserId.value = initialization.state.pickerDrive?.userId
-            selectDriveViewModel.selectedDrive.value = initialization.pickerDrive
-            val effect = saveExternalFilesViewModel.applyInitialization(
+            isApplyingInitialization = true
+            try {
+                selectDriveViewModel.selectedUserId.value = initialization.state.pickerDrive?.userId
+                selectDriveViewModel.selectedDrive.value = initialization.pickerDrive
+            } finally {
+                isApplyingInitialization = false
+            }
+            val result = saveExternalFilesViewModel.applyInitialization(
                 state = initialization.state,
                 source = initialization.source,
                 environment = initialization.environment,
                 isPublicShare = navigationArgs.isPublicShare,
             )
-            handleEffect(effect)
+            val selectedDrive = listOfNotNull(
+                result.selectedDrive,
+                selectDriveViewModel.selectedDrive.value,
+                initialization.pickerDrive,
+            ).firstOrNull { it.toDriveIdentity() == result.state.pickerDrive }
+            isApplyingInitialization = true
+            try {
+                selectDriveViewModel.selectedUserId.value = result.state.pickerDrive?.userId
+                selectDriveViewModel.selectedDrive.value = selectedDrive
+            } finally {
+                isApplyingInitialization = false
+            }
+            result.effects.forEach(::handleEffect)
+            binding.selectDrive.isEnabled = true
         }
     }
 
@@ -296,7 +316,9 @@ class SaveExternalFilesActivity : BaseActivity() {
     private fun fetchSelectedDrive() = with(selectDriveViewModel) {
         selectedDrive.observe(this@SaveExternalFilesActivity) { drive ->
             drive?.let(::displaySelectedDrive) ?: displayDriveSelection()
-            if (drive != null) dispatch(SaveExternalEvent.DriveSelected(drive.toDriveIdentity()))
+            if (drive != null && !isApplyingInitialization) {
+                dispatch(SaveExternalEvent.DriveSelected(drive.toDriveIdentity()), drive)
+            }
             checkEnabledSaveButton()
         }
     }
@@ -333,8 +355,8 @@ class SaveExternalFilesActivity : BaseActivity() {
         }
     }
 
-    private fun dispatch(event: SaveExternalEvent) {
-        handleEffect(saveExternalFilesViewModel.dispatch(event))
+    private fun dispatch(event: SaveExternalEvent, drive: Drive? = null) {
+        handleEffect(saveExternalFilesViewModel.dispatch(event, drive))
     }
 
     private fun handleEffect(effect: SaveExternalEffect?) {
@@ -561,7 +583,10 @@ class SaveExternalFilesActivity : BaseActivity() {
 
     private fun activeSelectDrive() = with(binding) {
         switchDrive.isVisible = true
-        selectDrive.setOnClickListener { SelectDriveDialog().show(supportFragmentManager, "SyncSettingsSelectDriveDialog") }
+        selectDrive.setOnClickListener {
+            if (!selectDrive.isEnabled) return@setOnClickListener
+            SelectDriveDialog().show(supportFragmentManager, "SyncSettingsSelectDriveDialog")
+        }
     }
 
     private fun storeFiles(userId: Int, driveId: Int, folderId: Int): Boolean = with(binding) {
