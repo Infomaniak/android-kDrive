@@ -92,6 +92,23 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Date
 
+private fun Drive.toDriveIdentity() = DriveIdentity(
+    userId = userId,
+    driveId = id,
+    sharedWithMe = sharedWithMe,
+)
+
+private fun Drive.toSaveExternalDriveInfo() = SaveExternalDriveInfo(
+    identity = toDriveIdentity(),
+    name = name,
+)
+
+private fun UserDrive.toDriveIdentity() = DriveIdentity(
+    userId = userId,
+    driveId = driveId,
+    sharedWithMe = sharedWithMe,
+)
+
 @AndroidEntryPoint
 class SaveExternalFilesActivity : BaseActivity() {
 
@@ -295,23 +312,6 @@ class SaveExternalFilesActivity : BaseActivity() {
             },
         )
     }
-
-    private fun Drive.toDriveIdentity() = DriveIdentity(
-        userId = userId,
-        driveId = id,
-        sharedWithMe = sharedWithMe,
-    )
-
-    private fun Drive.toSaveExternalDriveInfo() = SaveExternalDriveInfo(
-        identity = toDriveIdentity(),
-        name = name,
-    )
-
-    private fun UserDrive.toDriveIdentity() = DriveIdentity(
-        userId = userId,
-        driveId = driveId,
-        sharedWithMe = sharedWithMe,
-    )
 
     private fun fetchSelectedDrive() = with(selectDriveViewModel) {
         selectedDrive.observe(this@SaveExternalFilesActivity) { drive ->
