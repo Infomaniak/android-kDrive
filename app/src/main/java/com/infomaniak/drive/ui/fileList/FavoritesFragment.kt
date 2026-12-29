@@ -29,6 +29,7 @@ import com.infomaniak.drive.R
 import com.infomaniak.drive.data.cache.FileController
 import com.infomaniak.drive.data.models.BulkOperationType
 import com.infomaniak.drive.data.models.File
+import com.infomaniak.drive.data.models.UserDrive
 import com.infomaniak.drive.data.models.file.SpecialFolder.Favorites
 import com.infomaniak.drive.ui.fileList.multiSelect.FavoritesMultiSelectActionsBottomSheetDialog
 import com.infomaniak.drive.ui.fileList.multiSelect.MultiSelectActionsBottomSheetDialog
@@ -47,6 +48,9 @@ class FavoritesFragment : FileListFragment() {
     private val navigationArgs: FavoritesFragmentArgs by navArgs()
     private val selectFolderViewModel: SelectFolderViewModel by activityViewModels()
     override val fileIdToPreview: Int get() = navigationArgs.previewFileId
+
+    override val selectionUserDrive: UserDrive?
+        get() = if (folderId == OTHER_ROOT_ID) null else navigationArgs.userDrive
 
     override fun initSwipeRefreshLayout(): SwipeRefreshLayout = binding.swipeRefreshLayout
 

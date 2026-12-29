@@ -472,6 +472,11 @@
             android:defaultValue="false"
             app:argType="boolean" />
         <argument
+            android:name="destinationUserDrive"
+            android:defaultValue="@null"
+            app:argType="com.infomaniak.drive.data.models.UserDrive"
+            app:nullable="true" />
+        <argument
             android:name="customArgs"
             android:defaultValue="@null"
             app:argType="android.os.Bundle"

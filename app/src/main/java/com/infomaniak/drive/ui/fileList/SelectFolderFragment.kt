@@ -29,6 +29,7 @@ import com.infomaniak.drive.MatomoDrive.MatomoName
 import com.infomaniak.drive.MatomoDrive.trackNewElementEvent
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.cache.FileController
+import com.infomaniak.drive.data.models.UserDrive
 import com.infomaniak.drive.utils.Utils
 import com.infomaniak.drive.utils.Utils.ROOT_ID
 
@@ -40,6 +41,9 @@ class SelectFolderFragment : FileListFragment() {
     override var enabledMultiSelectMode: Boolean = false
     override var hideBackButtonWhenRoot: Boolean = false
     override val showPendingFiles: Boolean = false
+
+    override val selectionUserDrive: UserDrive?
+        get() = navigationArgs.userDrive
 
     override val noItemsTitle = R.string.noFilesDescription
 
