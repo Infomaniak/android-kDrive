@@ -44,6 +44,7 @@ import com.infomaniak.drive.ui.menu.settings.SelectDriveViewModel
 import com.infomaniak.drive.utils.SingleOperation
 import com.infomaniak.drive.views.FileInfoActionsView.Companion.SINGLE_OPERATION_CUSTOM_TAG
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
@@ -80,13 +81,20 @@ class CopyFileToDriveActivity : BaseActivity() {
         binding.toolbar.setNavigationOnClickListener { finish() }
 
         lifecycleScope.launch {
-            copyFileToDriveViewModel.sourceFile.collect { sourceFile ->
-                if (sourceFile == null || copyFileToDriveViewModel.selectedDrive.value == null) {
+            combine(copyFileToDriveViewModel.sourceFile, copyFileToDriveViewModel.selectedDrive) { sourceFile, drive ->
+                sourceFile to drive
+            }.collect { (sourceFile, drive) ->
+                if (sourceFile == null) {
                     finish()
                     return@collect
                 }
+                if (drive != null) binding.filePreview.adapter = CopyFilePreviewAdapter(listOf(sourceFile))
+            }
+        }
 
-                binding.filePreview.adapter = CopyFilePreviewAdapter(listOf(sourceFile))
+        lifecycleScope.launch {
+            copyFileToDriveViewModel.pickerResultRejected.collect {
+                showSnackbar(R.string.anErrorHasOccurred)
             }
         }
 
@@ -150,6 +158,7 @@ class CopyFileToDriveActivity : BaseActivity() {
 
     private fun openFolderSelection() {
         val drive = copyFileToDriveViewModel.selectedDrive.value ?: return
+        copyFileToDriveViewModel.onFolderSelectionOpened(drive)
         Intent(this, SelectFolderActivity::class.java).apply {
             putExtras(
                 SelectFolderActivityArgs(

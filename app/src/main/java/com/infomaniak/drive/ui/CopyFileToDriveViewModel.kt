@@ -29,16 +29,27 @@ import com.infomaniak.drive.utils.Utils.ROOT_ID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private const val FOLDER_ID_KEY = "copyFileToDriveFolderId"
+private const val FOLDER_NAME_KEY = "copyFileToDriveFolderName"
+
 fun isCopyDestinationConsistent(dest: UserDrive?, expectedUserId: Int, expectedDriveId: Int): Boolean =
     dest != null && dest.userId == expectedUserId && dest.driveId == expectedDriveId
+
+private fun Drive.toUserDrive(userId: Int) = UserDrive(
+    userId = userId,
+    driveId = id,
+    sharedWithMe = sharedWithMe,
+)
 
 class CopyFileToDriveViewModel(val savedStateHandle: SavedStateHandle) : ViewModel() {
     val sourceFile = MutableSharedFlow<File?>()
@@ -56,8 +67,12 @@ class CopyFileToDriveViewModel(val savedStateHandle: SavedStateHandle) : ViewMod
     private val fileId: Int
         inline get() = savedStateHandle[CopyFileToDriveActivityArgs::fileId.name] ?: -1
 
-    private val folderId = MutableStateFlow<Int?>(null)
-    private val _selectedFolderName = MutableStateFlow<String?>(null)
+    private val pickerState = CopyFileToDrivePickerState(savedStateHandle, userId)
+    private val _pickerResultRejected = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val pickerResultRejected: SharedFlow<Unit> = _pickerResultRejected.asSharedFlow()
+
+    private val folderId = MutableStateFlow(savedStateHandle.get<Int?>(FOLDER_ID_KEY))
+    private val _selectedFolderName = MutableStateFlow(savedStateHandle.get<String?>(FOLDER_NAME_KEY))
     val selectedFolderName: StateFlow<String?> = _selectedFolderName.asStateFlow()
 
     val canCopy: StateFlow<Boolean> = combine(_selectedDrive, folderId) { drive, folderId ->
@@ -69,22 +84,26 @@ class CopyFileToDriveViewModel(val savedStateHandle: SavedStateHandle) : ViewMod
         loadSelectedDrive()
     }
 
+    fun onFolderSelectionOpened(drive: Drive) {
+        pickerState.onFolderSelectionOpened(drive.toUserDrive(userId))
+    }
+
     fun onDriveSelected(drive: Drive) {
-        if (_selectedDrive.value?.id != drive.id) {
-            folderId.value = null
-            _selectedFolderName.value = null
-        }
+        val driveWasMissing = _selectedDrive.value == null
+        val driveChanged = !isSameDrive(drive)
+        if (driveChanged) clearFolderSelection()
         _selectedDrive.value = drive
+        pickerState.onDriveSelected(drive.toUserDrive(userId))
+        if (driveWasMissing || driveChanged) resolvePendingFolderSelection()
     }
 
     fun onFolderSelected(destinationUserDrive: UserDrive?, folderId: Int, folderName: String): Boolean {
-        val drive = _selectedDrive.value ?: return false
-        if (!isCopyDestinationConsistent(destinationUserDrive, userId, drive.id)) return false
-
-        this.folderId.value = folderId
-        _selectedFolderName.value = folderName.takeIf { it.isNotEmpty() }
-            ?: if (folderId == ROOT_ID) drive.name else null
-        return true
+        val selection = CopyFolderSelection(destinationUserDrive, folderId, folderName)
+        return when (pickerState.onFolderSelected(selection, _selectedDrive.value?.toUserDrive(userId))) {
+            CopyFolderSelectionResult.ACCEPTED -> applyFolderSelection(selection)
+            CopyFolderSelectionResult.DEFERRED -> true
+            CopyFolderSelectionResult.REJECTED -> false
+        }
     }
 
     fun getCopyDestination(): CopyDestination? {
@@ -92,6 +111,42 @@ class CopyFileToDriveViewModel(val savedStateHandle: SavedStateHandle) : ViewMod
         val folderId = folderId.value ?: return null
 
         return CopyDestination(folderId = folderId, folderName = selectedFolderName.value, driveId = drive.id)
+    }
+
+    private fun isSameDrive(drive: Drive): Boolean {
+        val selectedDrive = _selectedDrive.value
+        return if (selectedDrive != null) {
+            selectedDrive.id == drive.id
+        } else {
+            pickerState.expectedDrive?.let { it.userId == userId && it.driveId == drive.id } == true
+        }
+    }
+
+    private fun applyFolderSelection(selection: CopyFolderSelection): Boolean {
+        val drive = _selectedDrive.value ?: return false
+        if (!isCopyDestinationConsistent(selection.destinationUserDrive, userId, drive.id)) return false
+
+        folderId.value = selection.folderId
+        savedStateHandle[FOLDER_ID_KEY] = selection.folderId
+        val folderName = selection.folderName.takeIf { it.isNotEmpty() }
+            ?: if (selection.folderId == ROOT_ID) drive.name else null
+        _selectedFolderName.value = folderName
+        savedStateHandle[FOLDER_NAME_KEY] = folderName
+        return true
+    }
+
+    private fun resolvePendingFolderSelection() {
+        val resolution = pickerState.resolvePendingFolderSelection(_selectedDrive.value?.toUserDrive(userId)) ?: return
+        if (!resolution.accepted || !applyFolderSelection(resolution.selection)) {
+            _pickerResultRejected.tryEmit(Unit)
+        }
+    }
+
+    private fun clearFolderSelection() {
+        folderId.value = null
+        _selectedFolderName.value = null
+        savedStateHandle.remove<Int>(FOLDER_ID_KEY)
+        savedStateHandle.remove<String>(FOLDER_NAME_KEY)
     }
 
     private fun loadSourceFile() {
@@ -109,14 +164,30 @@ class CopyFileToDriveViewModel(val savedStateHandle: SavedStateHandle) : ViewMod
 
     private fun loadSelectedDrive() {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                val eligibleDrives = DriveInfosController.getEligibleDestinationDrives(
+            val eligibleDrives = withContext(Dispatchers.IO) {
+                DriveInfosController.getEligibleDestinationDrives(
                     userId = userId,
                     excludedDriveId = sourceDriveId,
                     sharedWithMe = false,
                 )
-                hasMultipleDrives.emit(eligibleDrives.size > 1)
-                _selectedDrive.emit(eligibleDrives.firstOrNull())
+            }
+            hasMultipleDrives.emit(eligibleDrives.size > 1)
+            val expected = pickerState.expectedDrive
+            val restoredDriveId = pickerState.restoredDriveId(eligibleDrives.map { it.id })
+            val restoredDrive = eligibleDrives.firstOrNull { it.id == restoredDriveId }
+            val previousDriveId = _selectedDrive.value?.id ?: expected?.driveId
+            if (previousDriveId != restoredDrive?.id) clearFolderSelection()
+            _selectedDrive.emit(restoredDrive)
+            if (restoredDrive != null) {
+                pickerState.onDriveSelected(restoredDrive.toUserDrive(userId))
+            } else {
+                pickerState.clearExpectedDrive()
+            }
+            if (pickerState.pendingFolderSelection != null && expected == null) {
+                pickerState.clearPendingFolderSelection()
+                _pickerResultRejected.tryEmit(Unit)
+            } else {
+                resolvePendingFolderSelection()
             }
         }
     }
