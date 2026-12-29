@@ -30,6 +30,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.navArgs
 import com.infomaniak.core.common.extensions.isNightModeEnabled
+import com.infomaniak.core.ui.view.utils.SnackbarUtils.showSnackbar
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.models.drive.Drive
 import com.infomaniak.drive.databinding.ActivityCopyFileToDriveBinding
@@ -58,7 +59,13 @@ class CopyFileToDriveActivity : BaseActivity() {
     private val selectFolderResultLauncher = registerForActivityResult(StartActivityForResult()) {
         it.whenResultIsOk { data ->
             data?.extras?.let { bundle ->
-                copyFileToDriveViewModel.onFolderSelected(SelectFolderActivityArgs.fromBundle(bundle).folderId)
+                val args = SelectFolderActivityArgs.fromBundle(bundle)
+                val accepted = copyFileToDriveViewModel.onFolderSelected(
+                    destinationUserDrive = args.destinationUserDrive,
+                    folderId = args.folderId,
+                    folderName = args.folderName,
+                )
+                if (!accepted) showSnackbar(R.string.anErrorHasOccurred)
             }
         }
     }

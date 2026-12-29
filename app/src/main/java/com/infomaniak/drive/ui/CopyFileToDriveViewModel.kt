@@ -25,6 +25,7 @@ import com.infomaniak.drive.data.cache.FileController
 import com.infomaniak.drive.data.models.File
 import com.infomaniak.drive.data.models.UserDrive
 import com.infomaniak.drive.data.models.drive.Drive
+import com.infomaniak.drive.utils.Utils.ROOT_ID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,10 +33,12 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+fun isCopyDestinationConsistent(dest: UserDrive?, expectedUserId: Int, expectedDriveId: Int): Boolean =
+    dest != null && dest.userId == expectedUserId && dest.driveId == expectedDriveId
 
 class CopyFileToDriveViewModel(val savedStateHandle: SavedStateHandle) : ViewModel() {
     val sourceFile = MutableSharedFlow<File?>()
@@ -54,10 +57,8 @@ class CopyFileToDriveViewModel(val savedStateHandle: SavedStateHandle) : ViewMod
         inline get() = savedStateHandle[CopyFileToDriveActivityArgs::fileId.name] ?: -1
 
     private val folderId = MutableStateFlow<Int?>(null)
-
-    val selectedFolderName: StateFlow<String?> = combine(_selectedDrive, folderId) { drive, folderId ->
-        if (drive == null || folderId == null) null else getFolder(drive, folderId)?.name
-    }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.Eagerly, initialValue = null)
+    private val _selectedFolderName = MutableStateFlow<String?>(null)
+    val selectedFolderName: StateFlow<String?> = _selectedFolderName.asStateFlow()
 
     val canCopy: StateFlow<Boolean> = combine(_selectedDrive, folderId) { drive, folderId ->
         drive != null && folderId != null
@@ -69,12 +70,21 @@ class CopyFileToDriveViewModel(val savedStateHandle: SavedStateHandle) : ViewMod
     }
 
     fun onDriveSelected(drive: Drive) {
-        if (_selectedDrive.value?.id != drive.id) folderId.value = null
+        if (_selectedDrive.value?.id != drive.id) {
+            folderId.value = null
+            _selectedFolderName.value = null
+        }
         _selectedDrive.value = drive
     }
 
-    fun onFolderSelected(folderId: Int) {
+    fun onFolderSelected(destinationUserDrive: UserDrive?, folderId: Int, folderName: String): Boolean {
+        val drive = _selectedDrive.value ?: return false
+        if (!isCopyDestinationConsistent(destinationUserDrive, userId, drive.id)) return false
+
         this.folderId.value = folderId
+        _selectedFolderName.value = folderName.takeIf { it.isNotEmpty() }
+            ?: if (folderId == ROOT_ID) drive.name else null
+        return true
     }
 
     fun getCopyDestination(): CopyDestination? {
@@ -109,11 +119,6 @@ class CopyFileToDriveViewModel(val savedStateHandle: SavedStateHandle) : ViewMod
                 _selectedDrive.emit(eligibleDrives.firstOrNull())
             }
         }
-    }
-
-    private fun getFolder(drive: Drive, folderId: Int): File? {
-        val userDrive = UserDrive(userId = userId, driveId = drive.id, sharedWithMe = drive.sharedWithMe)
-        return FileController.getFileByUidOrId(folderId, userDrive)
     }
 
     data class CopyDestination(val folderId: Int, val folderName: String?, val driveId: Int)
