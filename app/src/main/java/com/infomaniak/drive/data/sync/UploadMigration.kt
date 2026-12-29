@@ -114,11 +114,19 @@ class UploadMigration : RealmMigration {
         if (oldVersionTemp < 8L) {
             schema.get(SyncSettings::class.java.simpleName)
                 ?.addField("onlyWifiSyncMedia", Boolean::class.java, FieldAttribute.REQUIRED)
+            oldVersionTemp++
         }
 
+        //region Migrate to version 9: Add the remote document ID to UploadFile
+        if (oldVersionTemp < 9L) {
+            schema.get(UploadFile::class.java.simpleName)
+                ?.addField(UploadFile::remoteFileId.name, Int::class.javaObjectType)
+            oldVersionTemp++
+        }
+        //endregion
     }
 
     companion object {
-        const val DB_VERSION = 8L // Must be bumped when the schema changes
+        const val DB_VERSION = 9L // Must be bumped when the schema changes
     }
 }

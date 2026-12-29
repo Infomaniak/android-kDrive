@@ -23,16 +23,16 @@ import java.security.MessageDigest
 
 /**
  * Reduces a file name received from outside the app (display names shared through
- * ACTION_SEND intents, subject lines, user rename dialogs...) to a single safe path component:
- * only the last path segment is kept, and anything that could resolve outside the target
- * directory (empty, ".", "..") is rejected.
+ * ACTION_SEND intents, subject lines, user rename dialogs...) to a single safe path component.
+ * Path separators are removed without discarding the remaining display text, and anything that
+ * could resolve outside the target directory (empty, ".", "..") is rejected.
  *
  * Returns null when no safe name can be derived, so callers can fall back to a locally
  * generated name instead of trusting external input.
  */
 fun String?.toSafeFileName(): String? {
     if (isNullOrBlank()) return null
-    val fileName = trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\')
+    val fileName = replace("/", "").replace("\\", "")
     return fileName.takeIf { it.isSafePathSegment() }
 }
 
@@ -81,14 +81,17 @@ internal fun IOFile.createUniqueTempFile(): IOFile {
     return IOFile.createTempFile("kdrive-", ".tmp", this)
 }
 
+private fun String.sha256(): String {
+    return MessageDigest.getInstance("SHA-256")
+        .digest(toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+}
+
 internal fun idPrefixedFileName(fileId: Int, fileName: String): String {
-    return "${fileId}_${fileName.toSafeFileName() ?: "file"}"
+    return "${fileId}_${fileName.sha256()}"
 }
 
 internal fun publicShareCachePath(driveId: Int, publicShareUuid: String, fileId: Int, fileName: String): String {
     val key = "$driveId:${publicShareUuid.length}:$publicShareUuid:$fileId"
-    val directory = MessageDigest.getInstance("SHA-256")
-        .digest(key.toByteArray(Charsets.UTF_8))
-        .joinToString("") { "%02x".format(it.toInt() and 0xff) }
-    return "$directory/${fileName.toSafeFileName() ?: "file"}"
+    return "${key.sha256()}/${idPrefixedFileName(fileId, fileName)}"
 }

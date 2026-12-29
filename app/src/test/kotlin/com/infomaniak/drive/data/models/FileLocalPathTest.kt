@@ -213,6 +213,9 @@ class FileLocalPathTest {
         val previewFile = file.convertToIOFile(context(storage, cache), userDrive, onProgress = {})
 
         assertEquals(expected, previewFile.canonicalFile)
+        assertEquals(expected, file.getStoredFile(context(storage, cache), userDrive)?.canonicalFile)
+        file.deleteCaches(context(storage, cache), userDrive)
+        assertFalse(expected.exists())
     }
 
     @Test
@@ -227,14 +230,14 @@ class FileLocalPathTest {
         assertEquals(firstCache, first.convertToIOFile(context, userDrive, onProgress = {}))
         assertEquals(secondCache, second.convertToIOFile(context, userDrive, onProgress = {}))
         assertNotEquals(firstCache, secondCache)
-        assertEquals("report.pdf", firstCache.name)
+        assertTrue(firstCache.name.matches(Regex("${FILE_ID}_[0-9a-f]{64}")))
         val publicRoot = IOFile(storage, PUBLIC_SHARE_DIRECTORY).canonicalFile.toPath()
         assertTrue(firstCache.toPath().startsWith(publicRoot))
         assertTrue(secondCache.toPath().startsWith(publicRoot))
     }
 
     @Test
-    fun `public share cache contains a malicious display name`() = runTest {
+    fun `public share cache hashes a malicious display name into a contained path`() = runTest {
         val storage = tempDir.resolve("storage").apply { mkdirs() }
         val file = publicFile(FILE_ID, "share-a", "../../databases/user_database")
         val expectedCache = publicCacheFile(storage, file)
@@ -242,7 +245,7 @@ class FileLocalPathTest {
         val cacheFile = file.convertToIOFile(context(storage), userDrive, onProgress = {})
 
         assertEquals(expectedCache, cacheFile)
-        assertEquals("user_database", cacheFile.name)
+        assertTrue(cacheFile.name.matches(Regex("${FILE_ID}_[0-9a-f]{64}")))
         assertTrue(cacheFile.toPath().startsWith(IOFile(storage, PUBLIC_SHARE_DIRECTORY).canonicalFile.toPath()))
     }
 

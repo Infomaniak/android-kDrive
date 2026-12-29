@@ -58,6 +58,7 @@ import com.infomaniak.drive.data.sync.UploadNotifications
 import com.infomaniak.drive.data.sync.UploadNotifications.appendBigDescription
 import com.infomaniak.drive.data.sync.UploadNotifications.showUploadedFilesNotification
 import com.infomaniak.drive.data.sync.UploadNotifications.syncSettingsActivityPendingIntent
+import com.infomaniak.drive.utils.CloudStorageWriteLocks
 import com.infomaniak.drive.utils.DrivePermissions
 import com.infomaniak.drive.utils.ForegroundInfoExt
 import com.infomaniak.drive.utils.MediaFoldersProvider
@@ -86,6 +87,8 @@ import splitties.systemservices.connectivityManager
 import java.util.Date
 
 class UploadWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
+    private enum class UploadOutcome { SUCCESS, FAILURE, SUPERSEDED }
+
     private lateinit var contentResolver: ContentResolver
 
     private val failedNamesMap = mutableMapOf<String, String>()
@@ -192,17 +195,20 @@ class UploadWorker(appContext: Context, params: WorkerParameters) : CoroutineWor
     private suspend fun uploadPendingFiles(): Result = autoCancelScope {
         val notSyncFiles = mutableListOf<UploadFile>()
         val uploadFiles: List<UploadFile> = retrievePendingFiles()
+        var supersededCount = 0
 
         if (uploadFiles.isNotEmpty()) {
             initUploadPendingCounter(uploadFiles.size)
 
             for ((index, fileToUpload) in uploadFiles.withIndex()) {
                 val isLastFile = index == uploadFiles.lastIndex
-                if (fileToUpload.canUpload()) {
+                val outcome = if (fileToUpload.canUpload()) {
                     uploadFile(fileToUpload, isLastFile)
                 } else {
                     notSyncFiles += fileToUpload
+                    UploadOutcome.FAILURE
                 }
+                if (outcome == UploadOutcome.SUPERSEDED) supersededCount++
                 pendingUploadCounter.dec()
                 // Stop recursion if all files have been processed and there are only errors.
                 val allNotUploadedCount = failedNamesMap.count() + notSyncFiles.count()
@@ -223,7 +229,11 @@ class UploadWorker(appContext: Context, params: WorkerParameters) : CoroutineWor
             failedCount = failedCount,
             failedNames = failedNamesMap.values,
         )
-        if (uploadedCount > 0) Result.success() else Result.failure()
+        if (uploadedCount > 0 || (supersededCount > 0 && failedCount == 0 && notSyncFiles.isEmpty())) {
+            Result.success()
+        } else {
+            Result.failure()
+        }
     }
 
     private fun UploadFile.canUpload() = when {
@@ -251,31 +261,36 @@ class UploadWorker(appContext: Context, params: WorkerParameters) : CoroutineWor
         notificationManagerCompat.cancel(NotificationUtils.UPLOAD_STATUS_ID)
     }
 
-    private suspend fun uploadFile(uploadFile: UploadFile, isLastFile: Boolean) {
+    private suspend fun uploadFile(uploadFile: UploadFile, isLastFile: Boolean): UploadOutcome {
         SentryLog.d(TAG, "uploadFile> size: ${uploadFile.fileSize}")
 
         val canReadMedia = applicationContext.hasPermissions(readMediaPermissions)
 
-        val fileUploadedWithSuccess = when {
+        val outcome = when {
             canReadMedia || uploadFile.isSync().not() -> uploadFile.upload(isLastFile)
             else -> {
                 reportMissingPermissionsForSync()
-                false
+                UploadOutcome.FAILURE
             }
         }
 
-        if (fileUploadedWithSuccess) {
-            SentryLog.i(TAG, "uploadFile: file uploaded with success")
-            successNames.add(uploadFile.fileName)
-            if (failedNamesMap[uploadFile.uri] != null) failedNamesMap.remove(uploadFile.uri)
-            successCount++
-        } else {
-            SentryLog.i(TAG, "uploadFile: file upload failed")
-            if (failedNamesMap[uploadFile.uri] == null) {
-                failedNamesMap[uploadFile.uri] = uploadFile.fileName
-                failedCount++
+        when (outcome) {
+            UploadOutcome.SUCCESS -> {
+                SentryLog.i(TAG, "uploadFile: file uploaded with success")
+                successNames.add(uploadFile.fileName)
+                if (failedNamesMap[uploadFile.uri] != null) failedNamesMap.remove(uploadFile.uri)
+                successCount++
             }
+            UploadOutcome.FAILURE -> {
+                SentryLog.i(TAG, "uploadFile: file upload failed")
+                if (failedNamesMap[uploadFile.uri] == null) {
+                    failedNamesMap[uploadFile.uri] = uploadFile.fileName
+                    failedCount++
+                }
+            }
+            UploadOutcome.SUPERSEDED -> currentUploadFile = null
         }
+        return outcome
     }
 
     private fun checkUploadCountReliability(realm: Realm, pendingCount: Int) {
@@ -295,17 +310,27 @@ class UploadWorker(appContext: Context, params: WorkerParameters) : CoroutineWor
         }
     }
 
-    private suspend fun UploadFile.upload(isLastFile: Boolean) = withContext(Dispatchers.IO) {
-        val uri = getUriObject()
-
-        currentUploadFile = this@upload
-
-        try {
-            if (isSchemeFile()) {
-                uploadSchemeFile(uri)
-            } else {
-                uploadSchemeContent(uri)
+    private suspend fun UploadFile.upload(isLastFile: Boolean): UploadOutcome = withContext(Dispatchers.IO) {
+        if (isCloudStorage()) {
+            CloudStorageWriteLocks.withLock(cloudStorageWriteKey()) {
+                if (isCurrentPendingWrite()) {
+                    uploadCurrentFile(isLastFile)
+                } else {
+                    UploadOutcome.SUPERSEDED
+                }
             }
+        } else {
+            uploadCurrentFile(isLastFile)
+        }
+    }
+
+    private suspend fun UploadFile.uploadCurrentFile(isLastFile: Boolean): UploadOutcome {
+        val uri = getUriObject()
+        currentUploadFile = this
+
+        return try {
+            val isUploaded = if (isSchemeFile()) uploadSchemeFile(uri) else uploadSchemeContent(uri)
+            if (isUploaded) UploadOutcome.SUCCESS else UploadOutcome.FAILURE
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: AllowedFileSizeExceededException) {
@@ -315,11 +340,11 @@ class UploadWorker(appContext: Context, params: WorkerParameters) : CoroutineWor
                 scope.setExtra("available service memory", "${applicationContext.getAvailableMemory().threshold}")
             }
             if (isLastFile) throw exception
-            false
+            UploadOutcome.FAILURE
         } catch (exception: Exception) {
             SentryLog.w(TAG, "upload: failed", exception)
             handleException(exception)
-            false
+            UploadOutcome.FAILURE
         }
     }
 

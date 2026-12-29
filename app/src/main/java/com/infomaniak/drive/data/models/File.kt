@@ -263,7 +263,11 @@ open class File(
     }
 
     fun getStoredFile(context: Context, userDrive: UserDrive = UserDrive()): IOFile? {
-        return if (isOffline) getOfflineFile(context, userDrive.userId) else getCacheFile(context, userDrive)
+        return if (isOffline) {
+            getOfflineFile(context, userDrive.userId) ?: getCacheFile(context, userDrive)
+        } else {
+            getCacheFile(context, userDrive)
+        }
     }
 
     fun canUseStoredFile(context: Context, userDrive: UserDrive = UserDrive()): Boolean {
@@ -317,8 +321,7 @@ open class File(
     }
 
     fun deleteCaches(context: Context, userDrive: UserDrive = UserDrive()) {
-        if (isOffline) getOfflineFile(context, userDrive.userId)?.apply { if (exists()) delete() }
-        else getCacheFile(context, userDrive).apply { if (exists()) delete() }
+        getStoredFile(context, userDrive)?.apply { if (exists()) delete() }
     }
 
     private fun getPublicShareCache(context: Context): IOFile {

@@ -39,19 +39,23 @@ class SafeFileNameTest {
     }
 
     @Test
-    fun `keeps only the last path segment`() {
-        assertEquals("bar.txt", "../../etc/bar.txt".toSafeFileName())
-        assertEquals("user_database", "../../databases/user_database".toSafeFileName())
-        assertEquals("user_database-wal", "../../databases/./././user_database-wal".toSafeFileName())
-        assertEquals("foo", "..\\..\\foo".toSafeFileName())
+    fun `removes separators without discarding display text`() {
+        assertEquals("....etcbar.txt", "../../etc/bar.txt".toSafeFileName())
+        assertEquals("....databasesuser_database", "../../databases/user_database".toSafeFileName())
+        assertEquals("....databases...user_database-wal", "../../databases/./././user_database-wal".toSafeFileName())
+        assertEquals("....foo", "..\\..\\foo".toSafeFileName())
+        assertEquals("Invoice 122026.txt", "Invoice 12/2026.txt".toSafeFileName())
+        assertEquals("Invoice 122026.txt", "Invoice 12\\2026.txt".toSafeFileName())
     }
 
     @Test
-    fun `rejects parent directory components`() {
+    fun `rejects names that remain unsafe after separator removal`() {
         assertNull("..".toSafeFileName())
         assertNull(".".toSafeFileName())
-        assertNull("foo/..".toSafeFileName())
-        assertNull("foo/../..".toSafeFileName())
+        assertNull("./".toSafeFileName())
+        assertNull("../".toSafeFileName())
+        assertEquals("foo..", "foo/..".toSafeFileName())
+        assertEquals("foo....", "foo/../..".toSafeFileName())
     }
 
     @Test
@@ -170,15 +174,24 @@ class SafeFileNameTest {
     }
 
     @Test
-    fun `id prefixed names stay contained and isolate distinct files`() {
-        assertEquals("42_report.pdf", idPrefixedFileName(42, "report.pdf"))
-        assertEquals("42_user_database", idPrefixedFileName(42, "../../databases/user_database"))
-        assertEquals("42_file", idPrefixedFileName(42, ".."))
-        assertNotEquals(idPrefixedFileName(42, "../same.txt"), idPrefixedFileName(43, "same.txt"))
+    fun `internal cache names are bounded and isolate distinct files`() {
+        assertTrue(idPrefixedFileName(42, "report.pdf").matches(Regex("42_[0-9a-f]{64}")))
+        assertNotEquals(idPrefixedFileName(42, "first.txt"), idPrefixedFileName(42, "second.txt"))
+        assertNotEquals(idPrefixedFileName(42, "a/b"), idPrefixedFileName(42, "ab"))
+        assertNotEquals(idPrefixedFileName(42, "same.txt"), idPrefixedFileName(43, "same.txt"))
 
         val root = tempDir.resolve("root").apply { mkdirs() }
-        val resolved = root.resolveContainedPath("7/${idPrefixedFileName(42, "../../databases/user_database")}")
-        assertEquals(IOFile(root, "7/42_user_database").canonicalFile, resolved)
+        val cacheName = idPrefixedFileName(42, "../../databases/user_database")
+        val resolved = root.resolveContainedPath("7/$cacheName")
+        assertEquals(IOFile(root, "7/$cacheName").canonicalFile, resolved)
+    }
+
+    @Test
+    fun `internal cache paths stay bounded for long display names`() {
+        val longName = "Invoice/".repeat(100) + "2026.txt"
+
+        assertTrue(idPrefixedFileName(Int.MIN_VALUE, longName).length <= 76)
+        assertTrue(publicShareCachePath(7, "share-a", Int.MIN_VALUE, longName).length <= 141)
     }
 
     @Test
@@ -186,13 +199,18 @@ class SafeFileNameTest {
         val path = publicShareCachePath(driveId = 7, publicShareUuid = "share-a", fileId = 42, fileName = "report.pdf")
 
         assertEquals(path, publicShareCachePath(7, "share-a", 42, "report.pdf"))
-        assertTrue(path.matches(Regex("[0-9a-f]{64}/report\\.pdf")))
+        assertTrue(path.matches(Regex("[0-9a-f]{64}/42_[0-9a-f]{64}")))
         assertNotEquals(path, publicShareCachePath(8, "share-a", 42, "report.pdf"))
         assertNotEquals(path, publicShareCachePath(7, "share-b", 42, "report.pdf"))
         assertNotEquals(path, publicShareCachePath(7, "share-a", 43, "report.pdf"))
+        assertNotEquals(path, publicShareCachePath(7, "share-a", 42, "other.pdf"))
+        assertNotEquals(
+            publicShareCachePath(7, "share-a", 42, "a/b"),
+            publicShareCachePath(7, "share-a", 42, "ab"),
+        )
 
         val maliciousPath = publicShareCachePath(7, "share-a", 42, "../../databases/user_database")
-        assertTrue(maliciousPath.endsWith("/user_database"))
+        assertTrue(maliciousPath.matches(Regex("[0-9a-f]{64}/42_[0-9a-f]{64}")))
         val resolved = tempDir.resolveContainedPath(maliciousPath)
         assertNotNull(resolved)
         assertTrue(resolved?.toPath()?.startsWith(tempDir.canonicalFile.toPath()) == true)

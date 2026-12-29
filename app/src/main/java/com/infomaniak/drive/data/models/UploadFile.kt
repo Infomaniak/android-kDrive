@@ -34,6 +34,7 @@ import com.infomaniak.drive.data.api.UploadTask.Companion.ConflictOption
 import com.infomaniak.drive.data.cache.DriveInfosController
 import com.infomaniak.drive.data.sync.UploadMigration
 import com.infomaniak.drive.utils.AccountUtils
+import com.infomaniak.drive.utils.CloudStorageDocument
 import com.infomaniak.drive.utils.IOFile
 import com.infomaniak.drive.utils.RealmModules
 import io.realm.Realm
@@ -70,6 +71,7 @@ open class UploadFile(
     var uploadAt: Date? = null,
     var uploadHost: String? = null,
     var userId: Int = -1,
+    var remoteFileId: Int? = null,
 ) : RealmObject() {
 
     @delegate:Ignore
@@ -98,7 +100,37 @@ open class UploadFile(
 
     fun isSyncOffline() = type == Type.SYNC_OFFLINE.name
 
-    private fun isCloudStorage() = type == Type.CLOUD_STORAGE.name
+    fun isCloudStorage() = type == Type.CLOUD_STORAGE.name
+
+    private fun cloudStorageDocument() = CloudStorageDocument(
+        userId = userId,
+        driveId = driveId,
+        fileId = remoteFileId,
+        remoteFolder = remoteFolder,
+        fileName = fileName,
+    )
+
+    internal fun matchesCloudStorageDocument(
+        userId: Int,
+        driveId: Int,
+        fileId: Int,
+        remoteFolder: Int,
+        fileName: String,
+    ): Boolean {
+        return isCloudStorage() && cloudStorageDocument().matches(userId, driveId, fileId, remoteFolder, fileName)
+    }
+
+    internal fun cloudStorageWriteKey() = cloudStorageDocument().writeKey()
+
+    internal fun isCurrentPendingWrite(): Boolean {
+        if (!isCloudStorage()) return true
+        return getRealmInstance().use { realm ->
+            realm.refresh()
+            uploadFileByUriQuery(realm, uri).findFirst()?.let {
+                it.deletedAt == null && it.uploadAt == null
+            } == true
+        }
+    }
 
     fun replaceOnConflict() = isSync() || isSyncOffline() || isCloudStorage()
 
@@ -160,14 +192,17 @@ open class UploadFile(
         return lastModifiedAt
     }
 
-    private fun deleteIfExistsInternal(keepFile: Boolean = false, realm: Realm) {
+    private fun cancelSession(realm: Realm) {
         val uploadFileProxy = uploadFileByUriQuery(realm, uri).findFirst() ?: return
-        // Cancel session if exists
         uploadFileProxy.uploadToken?.let { uploadToken ->
             val response = ApiRepository.cancelSession(uploadFileProxy.driveId, uploadToken, okHttpClient)
             if (response.error?.exception is NetworkException) throw UploadTask.NetworkException()
         }
-        // Delete in realm
+    }
+
+    private fun deleteIfExistsInternal(keepFile: Boolean = false, realm: Realm) {
+        cancelSession(realm)
+        val uploadFileProxy = uploadFileByUriQuery(realm, uri).findFirst() ?: return
         realm.executeTransaction {
             if (uploadFileProxy.isValid) {
                 if (keepFile) uploadFileProxy.deletedAt = Date() else uploadFileProxy.deleteFromRealm()
@@ -205,6 +240,78 @@ open class UploadFile(
 
         private fun uploadFileByUriQuery(realm: Realm, uri: String): RealmQuery<UploadFile> {
             return realm.uploadTable.equalTo(UploadFile::uri.name, uri)
+        }
+
+        private fun findCloudStorageWrites(
+            realm: Realm,
+            userId: Int,
+            driveId: Int,
+            fileId: Int,
+            remoteFolder: Int,
+            fileName: String,
+        ): List<UploadFile> {
+            realm.refresh()
+            return realm.uploadTable
+                .equalTo(UploadFile::type.name, Type.CLOUD_STORAGE.name)
+                .equalTo(UploadFile::userId.name, userId)
+                .equalTo(UploadFile::driveId.name, driveId)
+                .findAll()
+                .filter { it.matchesCloudStorageDocument(userId, driveId, fileId, remoteFolder, fileName) }
+        }
+
+        internal fun getCloudStorageWrites(
+            userId: Int,
+            driveId: Int,
+            fileId: Int,
+            remoteFolder: Int,
+            fileName: String,
+        ): List<UploadFile> {
+            return getRealmInstance().use { realm ->
+                findCloudStorageWrites(realm, userId, driveId, fileId, remoteFolder, fileName).map {
+                    realm.copyFromRealm(it, 0)
+                }
+            }
+        }
+
+        internal fun getLatestPendingCloudStorageWrite(
+            userId: Int,
+            driveId: Int,
+            fileId: Int,
+            remoteFolder: Int,
+            fileName: String,
+        ): UploadFile? {
+            return getCloudStorageWrites(userId, driveId, fileId, remoteFolder, fileName)
+                .filter { it.deletedAt == null && it.uploadAt == null }
+                .maxByOrNull { it.fileModifiedAt.time }
+        }
+
+        internal fun replaceCloudStorageWrite(uploadFile: UploadFile) {
+            getRealmInstance().use { realm ->
+                val previousWrites = findCloudStorageWrites(
+                    realm = realm,
+                    userId = uploadFile.userId,
+                    driveId = uploadFile.driveId,
+                    fileId = requireNotNull(uploadFile.remoteFileId),
+                    remoteFolder = uploadFile.remoteFolder,
+                    fileName = uploadFile.fileName,
+                ).filter { it.uri != uploadFile.uri }.map { realm.copyFromRealm(it, 0) }
+                val previousFiles = previousWrites.mapNotNull { previous ->
+                    if (previous.isSchemeFile()) {
+                        runCatching { previous.getUriObject().toFile() }.getOrNull()
+                    } else {
+                        null
+                    }
+                }
+
+                previousWrites.forEach { it.cancelSession(realm) }
+                realm.executeTransaction { mutableRealm ->
+                    previousWrites.forEach { previous ->
+                        uploadFileByUriQuery(mutableRealm, previous.uri).findFirst()?.deleteFromRealm()
+                    }
+                    mutableRealm.insertOrUpdate(uploadFile)
+                }
+                previousFiles.forEach { file -> if (file.exists()) file.delete() }
+            }
         }
 
         private fun pendingUploadsQuery(
