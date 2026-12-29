@@ -25,6 +25,7 @@ import androidx.core.view.isVisible
 import androidx.navigation.fragment.NavHostFragment
 import androidx.navigation.navArgs
 import com.infomaniak.core.common.extensions.isNightModeEnabled
+import com.infomaniak.core.sentry.SentryLog
 import com.infomaniak.core.ui.view.extension.setMargins
 import com.infomaniak.drive.R
 import com.infomaniak.drive.data.cache.DriveInfosController
@@ -109,14 +110,20 @@ class SelectFolderActivity : BaseActivity() {
 
     private fun setSaveButton(customArgs: Bundle?) = with(binding) {
         saveButton.setOnClickListener {
-            val currentFragment = navHostFragment.childFragmentManager.fragments.first() as FileListFragment
+            val currentFragment = navHostFragment.childFragmentManager.primaryNavigationFragment
+            if (currentFragment !is FileListFragment) {
+                SentryLog.w("SelectFolderActivity", "Save button clicked without a FileListFragment")
+                return@setOnClickListener
+            }
+
             Intent().apply {
                 putExtras(
                     SelectFolderActivityArgs(
                         folderId = currentFragment.folderId,
                         folderName = currentFragment.folderName,
+                        destinationUserDrive = currentFragment.selectionUserDrive,
                         customArgs = customArgs,
-                        isSharedWithMe = navHostFragment.childFragmentManager.fragments.first() is SharedWithMeFragment
+                        isSharedWithMe = currentFragment is SharedWithMeFragment
                     ).toBundle()
                 )
                 setResult(RESULT_OK, this)

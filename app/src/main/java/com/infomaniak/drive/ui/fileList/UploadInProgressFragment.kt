@@ -268,7 +268,11 @@ class UploadInProgressFragment : FileListFragment() {
         private fun navigateToFirstFolder(pendingFolders: RealmResults<UploadFile>) = with(binding) {
             val uploadFile = pendingFolders.first()!!
             val isSharedWithMe = AccountUtils.currentDriveId != uploadFile.driveId
-            val userDrive = UserDrive(driveId = uploadFile.driveId, sharedWithMe = isSharedWithMe)
+            val userDrive = UserDrive(
+                userId = uploadFile.userId,
+                driveId = uploadFile.driveId,
+                sharedWithMe = isSharedWithMe,
+            )
 
             swipeRefreshLayout.isRefreshing = true
             uploadInProgressViewModel.getFolder(uploadFile.remoteFolder, userDrive).observe(viewLifecycleOwner) {

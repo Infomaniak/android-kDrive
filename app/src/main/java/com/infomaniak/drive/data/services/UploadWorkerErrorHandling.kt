@@ -50,7 +50,12 @@ object UploadWorkerErrorHandling {
 
         } catch (_: UploadTask.FolderNotFoundException) {
             currentUploadFile?.let { uploadFile ->
-                UploadFile.deleteAll(uploadFile.remoteFolder, permanently = true)
+                UploadFile.deleteAll(
+                    folderId = uploadFile.remoteFolder,
+                    permanently = true,
+                    userId = uploadFile.userId,
+                    driveId = uploadFile.driveId,
+                )
                 if (uploadFile.isSync()) {
                     Sentry.captureMessage("FolderNotFoundNotification: disableAutoSync")
                     disableAutoSync()

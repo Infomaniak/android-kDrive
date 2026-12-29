@@ -15,9 +15,13 @@ import com.infomaniak.drive.data.models.SyncSettings.SavePicturesDate
 import com.infomaniak.drive.ui.home.RootFileTreeCategory
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.unmockkAll
+import io.mockk.verify
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
+import org.objenesis.ObjenesisStd
 
 class UiSettingsSharedValuesTest {
 
@@ -29,12 +33,19 @@ class UiSettingsSharedValuesTest {
             if (value == null) values.remove(firstArg<String>()) else values[firstArg()] = value
             this@mockk
         }
+        every { remove(any()) } answers { values.remove(firstArg<String>()); this@mockk }
         every { apply() } returns Unit
     }
     private val preferences = mockk<SharedPreferences> {
         every { edit() } returns editor
+        every { contains(any()) } answers { values.containsKey(firstArg<String>()) }
         every { getInt(any(), any()) } answers { values[firstArg<String>()] as Int? ?: secondArg() }
         every { getString(any(), any()) } answers { values[firstArg<String>()] as String? ?: secondArg() }
+    }
+
+    @AfterEach
+    fun tearDown() {
+        unmockkAll()
     }
 
     // Exercise the migrated delegates without initializing Android UI/manufacturer state.
@@ -115,5 +126,103 @@ class UiSettingsSharedValuesTest {
         values["syncSettingsDate"] = "removed-date"
         assertEquals(SortType.NAME_AZ, settings.sortType)
         assertEquals(SavePicturesDate.SINCE_NOW, settings.syncSettingsDate)
+    }
+
+    @Test
+    fun `write save external preference is atomic and removes legacy keys`() {
+        values.putAll(mapOf(
+            LEGACY_USER_ID_KEY to 1,
+            LEGACY_DRIVE_ID_KEY to 10,
+            LEGACY_FOLDER_ID_KEY to 51,
+        ))
+        val pref = saveExternalPref()
+
+        uiSettings().writeSaveExternalPref(pref)
+
+        assertEquals(setOf(UiSettings.SAVE_EXTERNAL_FILES_PREF_V2_KEY), values.keys)
+        assertEquals(pref, SaveExternalPrefV2Codec.decode(values[UiSettings.SAVE_EXTERNAL_FILES_PREF_V2_KEY] as String))
+        verify(exactly = 1) { preferences.edit() }
+        verify(exactly = 1) { editor.putString(UiSettings.SAVE_EXTERNAL_FILES_PREF_V2_KEY, any()) }
+        verify(exactly = 1) { editor.remove(LEGACY_USER_ID_KEY) }
+        verify(exactly = 1) { editor.remove(LEGACY_DRIVE_ID_KEY) }
+        verify(exactly = 1) { editor.remove(LEGACY_FOLDER_ID_KEY) }
+        verify(exactly = 1) { editor.apply() }
+    }
+
+    @Test
+    fun `valid versioned preference read ignores legacy keys and never edits`() {
+        val pref = saveExternalPref()
+        values[UiSettings.SAVE_EXTERNAL_FILES_PREF_V2_KEY] = SaveExternalPrefV2Codec.encode(pref)
+        values[LEGACY_USER_ID_KEY] = 2
+        val settings = uiSettings(legacyPref = SaveExternalPrefV2(2, 20, null))
+
+        assertEquals(pref, settings.readSaveExternalPref())
+        verify(exactly = 0) { settings.migrateLegacyPref() }
+        verify(exactly = 0) { preferences.edit() }
+    }
+
+    @Test
+    fun `corrupted versioned preference read does not fall back or edit`() {
+        values[UiSettings.SAVE_EXTERNAL_FILES_PREF_V2_KEY] = "not json"
+        values[LEGACY_USER_ID_KEY] = 2
+        val settings = uiSettings(legacyPref = SaveExternalPrefV2(2, 20, null))
+
+        assertNull(settings.readSaveExternalPref())
+        verify(exactly = 0) { settings.migrateLegacyPref() }
+        verify(exactly = 0) { preferences.edit() }
+    }
+
+    @Test
+    fun `rejected legacy migration read uses real settings without editing`() {
+        values.putAll(mapOf(
+            LEGACY_USER_ID_KEY to 0,
+            LEGACY_DRIVE_ID_KEY to 10,
+            LEGACY_FOLDER_ID_KEY to 51,
+        ))
+        val settings = realLegacySettings()
+
+        assertNull(settings.readSaveExternalPref())
+        verify(exactly = 0) { preferences.edit() }
+    }
+
+    private fun realLegacySettings(): UiSettings {
+        val settings = ObjenesisStd().newInstance(UiSettings::class.java)
+        UiSettings::class.java.getDeclaredField("sharedPreferences").apply { isAccessible = true }
+            .set(settings, preferences)
+        val storedValues = object : SharedValues {
+            override val sharedPreferences = preferences
+        }
+        mapOf(
+            "saveExternalFilesUserId\$delegate" to LEGACY_USER_ID_KEY,
+            "saveExternalFilesDriveId\$delegate" to LEGACY_DRIVE_ID_KEY,
+            "saveExternalFilesFolderId\$delegate" to LEGACY_FOLDER_ID_KEY,
+        ).forEach { (fieldName, key) ->
+            val delegate = storedValues.sharedValue(key, -1)
+            UiSettings::class.java.getDeclaredField(fieldName).apply { isAccessible = true }.set(settings, delegate)
+        }
+        return settings
+    }
+
+    private fun uiSettings(legacyPref: SaveExternalPrefV2? = null) = mockk<UiSettings> {
+        every { sharedPreferences } returns preferences
+        every { readSaveExternalPref() } answers { callOriginal() }
+        every { writeSaveExternalPref(any()) } answers { callOriginal() }
+        every { migrateLegacyPref() } returns legacyPref
+    }
+
+    private fun saveExternalPref() = SaveExternalPrefV2(
+        userId = 1,
+        pickerDriveId = 10,
+        destination = SaveDestination(
+            drive = DriveIdentity(1, 20, sharedWithMe = true),
+            folderId = 51,
+            folderName = "Reports",
+        ),
+    )
+
+    companion object {
+        private const val LEGACY_USER_ID_KEY = "saveExternalFilesPref_userId"
+        private const val LEGACY_DRIVE_ID_KEY = "saveExternalFilesPref_driveId"
+        private const val LEGACY_FOLDER_ID_KEY = "saveExternalFilesPref_folderId"
     }
 }

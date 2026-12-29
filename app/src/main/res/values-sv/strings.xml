@@ -283,6 +283,7 @@
     <string name="errorNoSupportingAppFound">Ingen installerad applikation stöder denna fil</string>
     <string name="errorPreviewDeleted">Denna fil har permanent tagits bort</string>
     <string name="errorPreviewTrash">Förhandsvisning av en fil i papperskorgen är inte möjlig</string>
+    <string name="errorPublicShareImportOtherDrive">Dessa filer kan bara läggas till i det valda kDrive.</string>
     <string name="errorQuotaExceeded">Inte tillräckligt med utrymme på din kDrive</string>
     <string name="errorRename">Fel vid namnbyte</string>
     <string name="errorRestore">Återställningsfel</string>

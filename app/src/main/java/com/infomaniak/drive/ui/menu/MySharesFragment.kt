@@ -25,6 +25,7 @@ import androidx.navigation.fragment.navArgs
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.infomaniak.core.fragmentnavigation.safelyNavigate
 import com.infomaniak.drive.R
+import com.infomaniak.drive.data.models.UserDrive
 import com.infomaniak.drive.data.models.file.SpecialFolder.MyShares
 import com.infomaniak.drive.ui.fileList.SelectFolderActivity
 import com.infomaniak.drive.ui.fileList.SelectFolderViewModel
@@ -47,9 +48,13 @@ class MySharesFragment : FileSubTypeListFragment() {
     private val selectFolderViewModel: SelectFolderViewModel by activityViewModels()
     override val fileIdToPreview: Int get() = navigationArgs.previewFileId
 
+    override val selectionUserDrive: UserDrive?
+        get() = if (folderId == OTHER_ROOT_ID) null else navigationArgs.userDrive
+
     override fun initSwipeRefreshLayout(): SwipeRefreshLayout = binding.swipeRefreshLayout
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        userDrive = navigationArgs.userDrive
         initParams()
         super.onViewCreated(view, savedInstanceState)
         setToolbarTitle(R.string.mySharesTitle)

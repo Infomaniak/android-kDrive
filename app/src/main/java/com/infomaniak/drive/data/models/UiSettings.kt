@@ -25,12 +25,14 @@ import com.infomaniak.core.sharedvalues.sharedValue
 import com.infomaniak.core.sharedvalues.sharedValueWithOrdinal
 import com.infomaniak.core.sharedvalues.transaction
 import com.infomaniak.drive.R
+import com.infomaniak.drive.data.cache.DriveInfosController
+import com.infomaniak.drive.data.cache.FileController
 import com.infomaniak.drive.data.models.File.SortType
 import com.infomaniak.drive.data.models.File.SortTypeUsage
 import com.infomaniak.drive.data.models.SyncSettings.SavePicturesDate
 import com.infomaniak.drive.ui.bottomSheetDialogs.BackgroundSyncPermissionsBottomSheetDialog.Companion.manufacturerWarning
 import com.infomaniak.drive.ui.home.RootFileTreeCategory
-import com.infomaniak.drive.utils.Utils
+import com.infomaniak.drive.utils.AccountUtils
 
 class UiSettings(context: Context) : SharedValues {
 
@@ -39,21 +41,43 @@ class UiSettings(context: Context) : SharedValues {
     fun removeUiSettings() = sharedPreferences.transaction { clear() }
 
     //region Save External
-    fun getSaveExternalFilesPref() = SaveExternalFilesData(
-        userId = saveExternalFilesUserId,
-        driveId = saveExternalFilesDriveId,
-        folderId = if (saveExternalFilesFolderId >= Utils.ROOT_ID) saveExternalFilesFolderId else null,
-    )
+    private var saveExternalFilesUserId by sharedValue(SAVE_EXTERNAL_FILES_USER_ID_KEY, -1)
+    private var saveExternalFilesDriveId by sharedValue(SAVE_EXTERNAL_FILES_DRIVE_ID_KEY, -1)
+    private var saveExternalFilesFolderId by sharedValue(SAVE_EXTERNAL_FILES_FOLDER_ID_KEY, -1)
 
-    fun setSaveExternalFilesPref(userId: Int, driveId: Int, folderId: Int) {
-        saveExternalFilesUserId = userId
-        saveExternalFilesDriveId = driveId
-        saveExternalFilesFolderId = folderId
+    fun readSaveExternalPref(): SaveExternalPrefV2? {
+        return if (sharedPreferences.contains(SAVE_EXTERNAL_FILES_PREF_V2_KEY)) {
+            SaveExternalPrefV2Codec.decode(sharedPreferences.getString(SAVE_EXTERNAL_FILES_PREF_V2_KEY, null))
+        } else {
+            migrateLegacyPref()
+        }
     }
 
-    private var saveExternalFilesUserId by sharedValue("saveExternalFilesPref_userId", -1)
-    private var saveExternalFilesDriveId by sharedValue("saveExternalFilesPref_driveId", -1)
-    private var saveExternalFilesFolderId by sharedValue("saveExternalFilesPref_folderId", -1)
+    fun writeSaveExternalPref(pref: SaveExternalPrefV2) {
+        val encoded = SaveExternalPrefV2Codec.encode(pref)
+        sharedPreferences.transaction {
+            putString(SAVE_EXTERNAL_FILES_PREF_V2_KEY, encoded)
+            remove(SAVE_EXTERNAL_FILES_USER_ID_KEY)
+            remove(SAVE_EXTERNAL_FILES_DRIVE_ID_KEY)
+            remove(SAVE_EXTERNAL_FILES_FOLDER_ID_KEY)
+        }
+    }
+
+    fun migrateLegacyPref(): SaveExternalPrefV2? = migrateLegacyPref(
+        userId = saveExternalFilesUserId,
+        driveId = saveExternalFilesDriveId,
+        folderId = saveExternalFilesFolderId,
+        isUserConnected = { userId -> AccountUtils.getAllUsersSync().any { it.id == userId } },
+        getMemberDriveName = { userId, driveId ->
+            DriveInfosController.getDrive(userId = userId, driveId = driveId, sharedWithMe = false)?.name
+        },
+        getFolderName = { userId, driveId, folderId ->
+            FileController.getFileByUid(
+                fileId = folderId,
+                userDrive = UserDrive(userId, driveId, sharedWithMe = false),
+            )?.name
+        },
+    )
     //endregion
 
     var bottomNavigationSelectedItem by sharedValue("bottomNavigationSelectedItem", R.id.hostFragment)
@@ -88,14 +112,12 @@ class UiSettings(context: Context) : SharedValues {
         }
     }
 
-    data class SaveExternalFilesData(
-        val userId: Int,
-        val driveId: Int,
-        val folderId: Int?,
-    )
-
     companion object {
 
+        const val SAVE_EXTERNAL_FILES_PREF_V2_KEY = "saveExternalFilesPref_v2"
+        private const val SAVE_EXTERNAL_FILES_USER_ID_KEY = "saveExternalFilesPref_userId"
+        private const val SAVE_EXTERNAL_FILES_DRIVE_ID_KEY = "saveExternalFilesPref_driveId"
+        private const val SAVE_EXTERNAL_FILES_FOLDER_ID_KEY = "saveExternalFilesPref_folderId"
         private const val SHARED_PREFS_NAME = "UISettings"
     }
 }

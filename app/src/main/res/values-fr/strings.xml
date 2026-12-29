@@ -283,6 +283,7 @@
     <string name="errorNoSupportingAppFound">Aucune application installée ne prend en charge ce fichier</string>
     <string name="errorPreviewDeleted">Ce fichier a été supprimé définitivement</string>
     <string name="errorPreviewTrash">L’aperçu d’un fichier dans la corbeille n’est pas disponible</string>
+    <string name="errorPublicShareImportOtherDrive">Ces fichiers ne peuvent être ajoutés qu’au kDrive sélectionné.</string>
     <string name="errorQuotaExceeded">Espace insuffisant sur votre kDrive</string>
     <string name="errorRename">Erreur lors du renommage</string>
     <string name="errorRestore">Erreur lors de la restauration</string>

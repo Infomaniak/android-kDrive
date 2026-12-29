@@ -58,6 +58,17 @@ class SharedWithMeFragment : FileSubTypeListFragment() {
     override val fileIdToPreview: Int get() = navigationArgs.externalFilePath?.getFileOrFolderId() ?: 0
     private val selectFolderViewModel: SelectFolderViewModel by activityViewModels()
 
+    override val selectionUserDrive: UserDrive?
+        get() = if (folderId == ROOT_ID || navigationArgs.driveId <= 0) {
+            null
+        } else {
+            UserDrive(
+                userId = navigationArgs.userDrive.userId,
+                driveId = navigationArgs.driveId,
+                sharedWithMe = true,
+            )
+        }
+
     override fun initSwipeRefreshLayout(): SwipeRefreshLayout = binding.swipeRefreshLayout
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -153,6 +164,8 @@ class SharedWithMeFragment : FileSubTypeListFragment() {
     }
 
     private fun canShowButton(): Boolean {
+        if ((userDrive?.driveId ?: 0) <= 0) return false
+
         val currentFolderRights = FileController.getFileByUidOrId(folderId, userDrive)?.rights ?: Rights()
 
         val isFromExternalOrCurrentDrive = navigationArgs.fromSaveExternal || userDrive?.driveId == AccountUtils.currentDriveId

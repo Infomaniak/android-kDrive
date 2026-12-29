@@ -283,6 +283,7 @@
     <string name="errorNoSupportingAppFound">Ingen installert applikasjon støtter denne filen</string>
     <string name="errorPreviewDeleted">Denne filen har blitt permanent slettet</string>
     <string name="errorPreviewTrash">Forhåndsvisning av en fil i papirkurven er ikke mulig</string>
+    <string name="errorPublicShareImportOtherDrive">Disse filene kan bare legges til i valgt kDrive.</string>
     <string name="errorQuotaExceeded">Ikke nok plass på din kDrive</string>
     <string name="errorRename">Feil ved endring av navn</string>
     <string name="errorRestore">Feil ved gjenoppretting</string>

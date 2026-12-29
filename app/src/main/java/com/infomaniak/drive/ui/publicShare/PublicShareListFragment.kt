@@ -306,7 +306,11 @@ class PublicShareListFragment : FileListFragment() {
         val destinationDriveId = data?.getIntExtra(DESTINATION_DRIVE_ID_KEY, PUBLIC_SHARE_DEFAULT_ID) ?: PUBLIC_SHARE_DEFAULT_ID
         val destinationFolderId = data?.getIntExtra(DESTINATION_FOLDER_ID_KEY, PUBLIC_SHARE_DEFAULT_ID) ?: PUBLIC_SHARE_DEFAULT_ID
 
-        if (data == null || destinationDriveId == PUBLIC_SHARE_DEFAULT_ID || destinationFolderId == PUBLIC_SHARE_DEFAULT_ID) {
+        if (data == null ||
+            destinationUserId <= 0 ||
+            destinationDriveId == PUBLIC_SHARE_DEFAULT_ID ||
+            destinationFolderId == PUBLIC_SHARE_DEFAULT_ID
+        ) {
             showSnackbar(RCore.string.anErrorHasOccurred, anchor = importButton)
         } else {
             val rootSharedFileId = publicShareViewModel.rootSharedFile.value?.id
