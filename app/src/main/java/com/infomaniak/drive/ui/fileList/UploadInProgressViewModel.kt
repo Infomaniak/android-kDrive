@@ -54,7 +54,14 @@ class UploadInProgressViewModel(application: Application) : AndroidViewModel(app
 
         if (localFolder == null) {
             with(ApiRepository.getFileDetails(File(id = folderId, driveId = userDrive.driveId))) {
-                if (error?.code == "object_not_found") UploadFile.deleteAll(folderId, permanently = true)
+                if (error?.code == "object_not_found") {
+                    UploadFile.deleteAll(
+                        folderId = folderId,
+                        permanently = true,
+                        userId = userDrive.userId,
+                        driveId = userDrive.driveId,
+                    )
+                }
                 remoteFolder = data
             }
         }

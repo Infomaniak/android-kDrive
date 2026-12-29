@@ -207,6 +207,16 @@ open class UploadFile(
             return realm.uploadTable.equalTo(UploadFile::uri.name, uri)
         }
 
+        private fun RealmQuery<UploadFile>.filterDestination(
+            folderId: Int?,
+            userId: Int?,
+            driveId: Int?,
+        ): RealmQuery<UploadFile> = apply {
+            folderId?.let { equalTo(UploadFile::remoteFolder.name, it) }
+            userId?.let { equalTo(UploadFile::userId.name, it) }
+            driveId?.let { equalTo(UploadFile::driveId.name, it) }
+        }
+
         private fun pendingUploadsQuery(
             realm: Realm,
             folderId: Int? = null,
@@ -389,12 +399,17 @@ open class UploadFile(
             }
         }
 
-        fun deleteAll(folderId: Int?, permanently: Boolean = false) {
+        fun deleteAll(
+            folderId: Int?,
+            permanently: Boolean = false,
+            userId: Int? = null,
+            driveId: Int? = null,
+        ) {
             getRealmInstance().use {
                 it.executeTransaction { realm ->
                     // Delete all data files for all uploads with scheme FILE
                     realm.uploadTable
-                        .apply { folderId?.let { equalTo(UploadFile::remoteFolder.name, folderId) } }
+                        .filterDestination(folderId, userId, driveId)
                         .beginsWith(UploadFile::uri.name, ContentResolver.SCHEME_FILE)
                         .findAll().forEach { uploadFile ->
                             if (!uploadFile.isSyncOffline()) uploadFile.getUriObject().toFile().apply { if (exists()) delete() }
@@ -402,19 +417,20 @@ open class UploadFile(
 
                     if (permanently) {
                         realm.uploadTable
-                            .apply { folderId?.let { equalTo(UploadFile::remoteFolder.name, folderId) } }
+                            .filterDestination(folderId, userId, driveId)
                             .isNull(UploadFile::uploadAt.name)
                             .findAll().deleteAllFromRealm()
                     } else {
                         // Delete all uploads with type SYNC
-                        pendingUploadsQuery(realm, folderId)
+                        pendingUploadsQuery(realm)
+                            .filterDestination(folderId, userId, driveId)
                             .equalTo(UploadFile::type.name, Type.SYNC.name)
                             .isNull(UploadFile::uploadAt.name)
                             .findAll().forEach { uploadFile -> uploadFile.deletedAt = Date() }
 
                         // Delete all uploads without type SYNC
                         realm.uploadTable
-                            .apply { folderId?.let { equalTo(UploadFile::remoteFolder.name, folderId) } }
+                            .filterDestination(folderId, userId, driveId)
                             .notEqualTo(UploadFile::type.name, Type.SYNC.name)
                             .findAll().deleteAllFromRealm()
                     }
