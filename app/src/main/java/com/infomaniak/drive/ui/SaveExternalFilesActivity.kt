@@ -74,15 +74,19 @@ import com.infomaniak.drive.utils.DrivePermissions
 import com.infomaniak.drive.utils.IOFile
 import com.infomaniak.drive.utils.SyncUtils.syncImmediately
 import com.infomaniak.drive.utils.Utils.OTHER_ROOT_ID
+import com.infomaniak.drive.utils.createUniqueTempFile
 import com.infomaniak.drive.utils.isUrlFile
 import com.infomaniak.drive.utils.isValidUrl
+import com.infomaniak.drive.utils.resolveContainedPath
 import com.infomaniak.drive.utils.showOrHideEmptyError
+import com.infomaniak.drive.utils.toSafeFileName
 import dagger.hilt.android.AndroidEntryPoint
 import io.sentry.Sentry
 import io.sentry.SentryLevel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.util.Date
 
 @AndroidEntryPoint
@@ -97,7 +101,8 @@ class SaveExternalFilesActivity : BaseActivity() {
     private lateinit var saveExternalUriAdapter: SaveExternalUriAdapter
 
     private val sharedFolder: IOFile by lazy {
-        IOFile(cacheDir, SHARED_FILE_FOLDER).apply { if (!exists()) mkdirs() }
+        cacheDir.resolveContainedPath(SHARED_FILE_FOLDER)?.apply { if (!exists()) mkdirs() }
+            ?: throw IOException("Invalid shared files folder")
     }
 
     private val uiSettings by lazy { UiSettings(context = this) }
@@ -377,7 +382,7 @@ class SaveExternalFilesActivity : BaseActivity() {
             val name = (intent.getStringExtra(Intent.EXTRA_SUBJECT) ?: "").let {
                 it.ifEmpty { Date().format(FORMAT_NEW_FILE) }
             } + extension
-            return name
+            return name.toSafeFileName() ?: (Date().format(FORMAT_NEW_FILE) + extension)
         }
 
         suspend fun getExtraStreamFileName(): String? {
@@ -452,14 +457,18 @@ class SaveExternalFilesActivity : BaseActivity() {
         selectDrive.setOnClickListener { SelectDriveDialog().show(supportFragmentManager, "SyncSettingsSelectDriveDialog") }
     }
 
+    private data class StagedUpload(
+        val outputFile: IOFile,
+        val uploadFile: UploadFile,
+    )
+
     private fun storeFiles(userId: Int, driveId: Int, folderId: Int): Boolean = with(binding) {
         return try {
             when {
                 isMultiple -> {
                     val adapter = fileNames.adapter as SaveExternalUriAdapter
-                    adapter.uris.forEach { (uri, name) ->
-                        if (!store(uri, name, userId, driveId, folderId)) return false
-                    }
+                    val stagedFiles = stageFiles(adapter.uris, userId, driveId, folderId)
+                    storeStagedFiles(stagedFiles)
                     true
                 }
                 intent.hasExtra(Intent.EXTRA_STREAM) -> {
@@ -487,9 +496,9 @@ class SaveExternalFilesActivity : BaseActivity() {
         intent.getStringExtra(Intent.EXTRA_TEXT)?.let { text ->
             val fileName = binding.fileNameEdit.text.toString().trim()
             val lastModified = Date()
-            val outputFile = getOutputFile(fileName)
+            val outputFile = getOutputFile()
 
-            if (outputFile.createNewFile()) {
+            outputFile.deleteOnFailure {
                 outputFile.setLastModified(lastModified.time)
 
                 if (fileName.isUrlFile()) { // Create url file
@@ -513,54 +522,102 @@ class SaveExternalFilesActivity : BaseActivity() {
                     fileCreatedAt = lastModified,
                     fileModifiedAt = lastModified
                 ).store()
-
-                return true
             }
+
+            return true
         }
         return false
     }
 
-    private fun getOutputFile(fileName: String) = IOFile(sharedFolder, fileName).also { if (it.exists()) it.delete() }
+    private fun getOutputFile(): IOFile = sharedFolder.createUniqueTempFile()
 
-    private fun store(uri: Uri, fileName: String?, userId: Int, driveId: Int, folderId: Int): Boolean {
-        contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                val fallbackDate = getLastModifiedDateFromIntent()
-                val (fileCreatedAt, fileModifiedAt) = cursor.getFileDatesWithFallback(fallbackDate)
+    private inline fun IOFile.deleteOnFailure(block: () -> Unit) {
+        try {
+            block()
+        } catch (exception: Exception) {
+            delete()
+            throw exception
+        }
+    }
 
-                try {
-                    if (fileName == null) return false
+    private fun stageFiles(uris: List<Pair<Uri, String>>, userId: Int, driveId: Int, folderId: Int): List<StagedUpload> {
+        val stagedFiles = mutableListOf<StagedUpload>()
+        try {
+            uris.forEach { (uri, name) ->
+                stagedFiles += stage(uri, name, userId, driveId, folderId)
+            }
+        } catch (exception: Exception) {
+            stagedFiles.forEach { it.outputFile.delete() }
+            throw exception
+        }
+        return stagedFiles
+    }
 
-                    val outputFile = getOutputFile(fileName)
+    private fun storeStagedFiles(stagedFiles: List<StagedUpload>) {
+        if (stagedFiles.isEmpty()) return
 
-                    if (outputFile.createNewFile()) {
-                        outputFile.setLastModified(fileModifiedAt.time)
-                        contentResolver.openInputStream(uri)?.use { input ->
-                            outputFile.outputStream().use { output ->
-                                input.copyTo(output)
-                            }
-                        }
-
-                        UploadFile(
-                            uri = outputFile.toUri().toString(),
-                            userId = userId,
-                            driveId = driveId,
-                            remoteFolder = folderId,
-                            type = UploadFile.Type.SHARED_FILE.name,
-                            fileSize = outputFile.length(),
-                            fileName = fileName,
-                            fileCreatedAt = fileCreatedAt,
-                            fileModifiedAt = fileModifiedAt
-                        ).store()
-                        return true
-                    }
-                } catch (exception: Exception) {
-                    exception.printStackTrace()
-                    return false
+        var committed = false
+        try {
+            UploadFile.getRealmInstance().use { realm ->
+                realm.executeTransaction { mutableRealm ->
+                    stagedFiles.forEach { mutableRealm.insertOrUpdate(it.uploadFile) }
                 }
+                committed = true
+            }
+        } catch (exception: Exception) {
+            if (!committed) stagedFiles.forEach { it.outputFile.delete() }
+            throw exception
+        }
+    }
+
+    private fun stage(uri: Uri, fileName: String?, userId: Int, driveId: Int, folderId: Int): StagedUpload {
+        val cursor = contentResolver.query(uri, null, null, null, null)
+            ?: throw IOException("Unable to query shared file")
+        return cursor.use { metadata ->
+            if (!metadata.moveToFirst()) throw IOException("Shared file metadata is unavailable")
+
+            val fallbackDate = getLastModifiedDateFromIntent()
+            val (fileCreatedAt, fileModifiedAt) = metadata.getFileDatesWithFallback(fallbackDate)
+            val displayName = fileName ?: throw IOException("Shared file name is unavailable")
+            val outputFile = getOutputFile()
+
+            try {
+                outputFile.setLastModified(fileModifiedAt.time)
+                val input = contentResolver.openInputStream(uri)
+                    ?: throw IOException("Unable to open shared file")
+                input.use { inputStream ->
+                    outputFile.outputStream().use { output -> inputStream.copyTo(output) }
+                }
+
+                StagedUpload(
+                    outputFile = outputFile,
+                    uploadFile = UploadFile(
+                        uri = outputFile.toUri().toString(),
+                        userId = userId,
+                        driveId = driveId,
+                        remoteFolder = folderId,
+                        type = UploadFile.Type.SHARED_FILE.name,
+                        fileSize = outputFile.length(),
+                        fileName = displayName,
+                        fileCreatedAt = fileCreatedAt,
+                        fileModifiedAt = fileModifiedAt
+                    ),
+                )
+            } catch (exception: Exception) {
+                outputFile.delete()
+                throw exception
             }
         }
-        return false
+    }
+
+    private fun store(uri: Uri, fileName: String?, userId: Int, driveId: Int, folderId: Int): Boolean {
+        return try {
+            storeStagedFiles(listOf(stage(uri, fileName, userId, driveId, folderId)))
+            true
+        } catch (exception: Exception) {
+            exception.printStackTrace()
+            false
+        }
     }
 
     private fun getLastModifiedDateFromIntent(): Date? {
@@ -568,7 +625,7 @@ class SaveExternalFilesActivity : BaseActivity() {
     }
 
     private suspend fun Uri.fileName(): String {
-        return fileNameFor(uri = this) ?: toString()
+        return fileNameFor(uri = this)?.toSafeFileName() ?: Date().format(FORMAT_NEW_FILE)
     }
 
     class SaveExternalFilesViewModel : ViewModel() {

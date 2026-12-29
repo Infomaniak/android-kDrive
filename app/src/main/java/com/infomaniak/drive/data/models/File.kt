@@ -45,6 +45,9 @@ import com.infomaniak.drive.utils.Utils.ROOT_ID
 import com.infomaniak.drive.utils.downloadFile
 import com.infomaniak.drive.utils.isUrlFile
 import com.infomaniak.drive.utils.isWeblocFile
+import com.infomaniak.drive.utils.publicShareCachePath
+import com.infomaniak.drive.utils.resolveContainedFile
+import com.infomaniak.drive.utils.resolveContainedPath
 import com.infomaniak.drive.utils.serialization.FileSerializer
 import io.realm.RealmList
 import io.realm.RealmObject
@@ -60,6 +63,7 @@ import kotlinx.parcelize.Parcelize
 import kotlinx.parcelize.WriteWith
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import java.io.IOException
 import java.util.Date
 
 /** Decoded through [FileSerializer], which only reads the API properties and derives [uid] once the payload is read. */
@@ -247,11 +251,11 @@ open class File(
     fun isPendingUploadFolder() = isFromUploads && isFolder()
 
     fun isObsolete(dataFile: IOFile): Boolean {
-        return (dataFile.lastModified() / 1000) < lastModifiedAt
+        return !dataFile.isFile || (dataFile.lastModified() / 1000) < lastModifiedAt
     }
 
     fun isIntactFile(dataFile: IOFile): Boolean {
-        return dataFile.length() == size
+        return dataFile.isFile && dataFile.length() == size
     }
 
     fun isObsoleteOrNotIntact(dataFile: IOFile): Boolean {
@@ -259,7 +263,11 @@ open class File(
     }
 
     fun getStoredFile(context: Context, userDrive: UserDrive = UserDrive()): IOFile? {
-        return if (isOffline) getOfflineFile(context, userDrive.userId) else getCacheFile(context, userDrive)
+        return if (isOffline) {
+            getOfflineFile(context, userDrive.userId) ?: getCacheFile(context, userDrive)
+        } else {
+            getCacheFile(context, userDrive)
+        }
     }
 
     fun canUseStoredFile(context: Context, userDrive: UserDrive = UserDrive()): Boolean {
@@ -267,14 +275,15 @@ open class File(
     }
 
     fun isOfflineFile(context: Context, userId: Int = AccountUtils.currentUserId, checkLocalFile: Boolean = true): Boolean {
-        return isOffline || (checkLocalFile && !isFolder() && getOfflineFile(context, userId)?.exists() == true)
+        return isOffline || (checkLocalFile && !isFolder() && getOfflineFile(context, userId)?.isFile == true)
     }
 
     /**
      * File is offline and local file is the same as in the server (same modification date and size)
      */
     fun isOfflineAndIntact(offlineFile: IOFile): Boolean {
-        return isOffline && ((offlineFile.lastModified() / 1_000L) == lastModifiedAt && isIntactFile(offlineFile))
+        return isOffline && offlineFile.isFile &&
+                (offlineFile.lastModified() / 1_000L) == lastModifiedAt && isIntactFile(offlineFile)
     }
 
     fun getConvertedPdfCache(context: Context, userDrive: UserDrive): IOFile {
@@ -285,16 +294,24 @@ open class File(
 
     fun getOfflineFile(context: Context, userId: Int = AccountUtils.currentUserId): IOFile? {
         val userDrive = UserDrive(userId, driveId)
-        val rootFolder = IOFile(getOfflineFolder(context), "${userId}/$driveId")
         val path = getRemotePath(userDrive)
+        val isRootFolder = id == ROOT_ID && isFolder() && (path.isEmpty() || path == "/")
+        if (!isRootFolder && (path.isBlank() || path == "/")) return null
 
-        if (path.isEmpty()) return null
+        val storageFolder = context.externalMediaDirs?.firstOrNull() ?: context.filesDir
+        val offlineDirectory = context.getString(R.string.EXPOSED_OFFLINE_DIR)
+        val rootFolder = storageFolder.resolveContainedPath("$offlineDirectory/$userId/$driveId") ?: return null
+        if (!isRootFolder) rootFolder.resolveContainedPath(path) ?: return null
 
-        val child = if (isFolder()) path else path.substringBeforeLast("/")
-        val folder = IOFile(rootFolder, child)
+        val child = if (isFolder()) path else path.substringBeforeLast("/", missingDelimiterValue = "")
+        val folder = when {
+            isRootFolder || child.isEmpty() -> rootFolder
+            else -> rootFolder.resolveContainedPath(child) ?: return null
+        }
+        val outputFile = if (isFolder()) folder else folder.resolveContainedFile(name) ?: return null
 
         if (!folder.exists()) folder.mkdirs()
-        return if (isFolder()) folder else IOFile(folder, name)
+        return outputFile
     }
 
     fun getCacheFile(context: Context, userDrive: UserDrive = UserDrive()): IOFile {
@@ -304,14 +321,18 @@ open class File(
     }
 
     fun deleteCaches(context: Context, userDrive: UserDrive = UserDrive()) {
-        if (isOffline) getOfflineFile(context, userDrive.userId)?.apply { if (exists()) delete() }
-        else getCacheFile(context, userDrive).apply { if (exists()) delete() }
+        getStoredFile(context, userDrive)?.apply { if (exists()) delete() }
     }
 
     private fun getPublicShareCache(context: Context): IOFile {
-        val folder = IOFile(context.filesDir, context.getString(R.string.EXPOSED_PUBLIC_SHARE_DIR))
+        val folder = context.filesDir.resolveContainedPath(context.getString(R.string.EXPOSED_PUBLIC_SHARE_DIR))
+            ?: throw IOException("Invalid public share cache folder")
         if (!folder.exists()) folder.mkdirs()
-        return IOFile(folder, name)
+
+        val relativePath = publicShareCachePath(driveId, publicShareUuid, id, name)
+        val cacheFile = folder.resolveContainedPath(relativePath) ?: throw IOException("Invalid public share cache path")
+        if (!cacheFile.parentFile.exists()) cacheFile.parentFile.mkdirs()
+        return folder.resolveContainedPath(relativePath) ?: throw IOException("Invalid public share cache path")
     }
 
     fun isDisabled(): Boolean {
@@ -519,7 +540,7 @@ open class File(
             when {
                 isPublicShared -> getPublicShareCache(context)
                 isOnlyOfficePreview() -> getConvertedPdfCache(context, userDrive)
-                isOffline -> getOfflineFile(context, userDrive.userId)!!
+                isOffline -> getOfflineFile(context, userDrive.userId) ?: getCacheFile(context, userDrive)
                 else -> getCacheFile(context, userDrive)
             }
         }

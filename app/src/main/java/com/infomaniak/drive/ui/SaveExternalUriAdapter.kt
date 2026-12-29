@@ -32,6 +32,7 @@ import com.infomaniak.drive.ui.SaveExternalUriAdapter.SaveExternalUriViewHolder
 import com.infomaniak.drive.ui.fileList.FileAdapter.Companion.setCorners
 import com.infomaniak.drive.utils.Utils
 import com.infomaniak.drive.utils.setFileItemWithoutCategories
+import com.infomaniak.drive.utils.toSafeFileName
 
 class SaveExternalUriAdapter(val uris: MutableList<Pair<Uri, String>>) : Adapter<SaveExternalUriViewHolder>() {
 
@@ -59,7 +60,7 @@ class SaveExternalUriAdapter(val uris: MutableList<Pair<Uri, String>>) : Adapter
     override fun getItemCount() = uris.size
 
     private fun updateFileName(position: Int, newName: String) {
-        uris[position] = uris[position].first to newName
+        uris[position] = uris[position].first to (newName.toSafeFileName() ?: uris[position].second)
         notifyItemChanged(position)
     }
 

@@ -36,6 +36,7 @@ import android.provider.DocumentsProvider
 import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.edit
+import androidx.core.net.toFile
 import androidx.core.net.toUri
 import androidx.core.os.bundleOf
 import com.infomaniak.core.common.cancellable
@@ -58,12 +59,18 @@ import com.infomaniak.drive.data.models.UploadFile
 import com.infomaniak.drive.data.models.UserDrive
 import com.infomaniak.drive.utils.AccountUtils
 import com.infomaniak.drive.utils.CacheFileLocks
+import com.infomaniak.drive.utils.CloudStorageWriteLocks
 import com.infomaniak.drive.utils.DownloadOfflineFileManager
 import com.infomaniak.drive.utils.IOFile
 import com.infomaniak.drive.utils.NotificationUtils.buildGeneralNotification
 import com.infomaniak.drive.utils.SyncUtils.syncImmediately
 import com.infomaniak.drive.utils.Utils
 import com.infomaniak.drive.utils.copyToCancellable
+import com.infomaniak.drive.utils.createUniqueTempFile
+import com.infomaniak.drive.utils.cloudStorageWriteKey
+import com.infomaniak.drive.utils.idPrefixedFileName
+import com.infomaniak.drive.utils.resolveContainedFile
+import com.infomaniak.drive.utils.resolveContainedPath
 import io.realm.Realm
 import io.sentry.Sentry
 import io.sentry.SentryEvent
@@ -371,7 +378,7 @@ class CloudStorageProvider : DocumentsProvider() {
             if (isWrite) {
                 writeDataFile(context, updatedFile, userDrive, accessMode)
             } else {
-                getDataFile(context, updatedFile, userDrive, accessMode)
+                runBlocking { getDataFile(context, updatedFile, userDrive, accessMode) }
             }
         }
     }
@@ -454,9 +461,10 @@ class CloudStorageProvider : DocumentsProvider() {
     }
 
     private fun generateThumbnail(fileId: Int, file: File, userId: String, signal: CancellationSignal?): ParcelFileDescriptor? {
-        val outputFolder = IOFile(context?.cacheDir, THUMBNAIL_CACHE_DIRECTORY).apply { if (!exists()) mkdirs() }
-        val name = "${fileId}_${file.name}"
-        val outputFile = IOFile(outputFolder, name)
+        val outputFolder = context?.cacheDir?.resolveContainedPath(
+            "$THUMBNAIL_CACHE_DIRECTORY/$userId/${file.driveId}"
+        )?.apply { if (!exists()) mkdirs() } ?: return null
+        val outputFile = outputFolder.resolveContainedFile(idPrefixedFileName(fileId, file.name)) ?: return null
         val thumbnailUrl = ApiRoutes.getThumbnailUrl(file)
 
         val (readPipe, writePipe) = ParcelFileDescriptor.createReliablePipe()
@@ -470,7 +478,7 @@ class CloudStorageProvider : DocumentsProvider() {
 
                         if (response.isSuccessful && DownloadOfflineFileManager.saveRemoteData(TAG, response, outputFile)) {
                             writeStream.loadFromFile(outputFile)
-                        } else if (outputFile.exists()) {
+                        } else if (outputFile.isFile) {
                             writeStream.loadFromFile(outputFile)
                         } else {
                             writePipe.closeWithError("No thumbnail available")
@@ -673,48 +681,132 @@ class CloudStorageProvider : DocumentsProvider() {
         if (apiResponse.isSuccess() && file != null) {
             FileController.addFileTo(parentFolderId, file, userDrive)
 
-            createTempFile(getFileIdFromDocumentId(parentDocumentId), displayName)
-
             return createFileDocumentId(parentDocumentId, file.id)
         }
 
         throw RuntimeException("Copy file failed")
     }
 
-    private fun createTempFile(parentFileId: Int, displayName: String): IOFile {
-        val tempFileFolder = IOFile(cacheDir, "$parentFileId").apply { if (!exists()) mkdirs() }
-        return IOFile(tempFileFolder, displayName).apply { if (!exists()) createNewFile() }
+    private fun createTempFile(): IOFile {
+        if (!cacheDir.isDirectory && !cacheDir.mkdirs() && !cacheDir.isDirectory) {
+            throw IOException("Invalid document provider cache folder")
+        }
+        return cacheDir.createUniqueTempFile()
+    }
+
+    private fun prepareTempFile(
+        context: Context,
+        file: File,
+        userDrive: UserDrive,
+        accessMode: Int,
+    ): IOFile {
+        val tempFile = createTempFile()
+        if (accessMode and ParcelFileDescriptor.MODE_TRUNCATE != 0) return tempFile
+
+        return runBlocking {
+            try {
+                val pendingWrites = UploadFile.getCloudStorageWrites(
+                    userId = userDrive.userId,
+                    driveId = userDrive.driveId,
+                    fileId = file.id,
+                    remoteFolder = file.parentId,
+                    fileName = file.name,
+                )
+                val lockKeys = pendingWrites.mapTo(mutableSetOf()) { it.cloudStorageWriteKey() }.apply {
+                    add(cloudStorageWriteKey(userDrive.userId, userDrive.driveId, file.id))
+                }
+
+                CloudStorageWriteLocks.withLocks(lockKeys) {
+                    val pendingWrite = UploadFile.getLatestPendingCloudStorageWrite(
+                        userId = userDrive.userId,
+                        driveId = userDrive.driveId,
+                        fileId = file.id,
+                        remoteFolder = file.parentId,
+                        fileName = file.name,
+                    )
+                    if (pendingWrite != null) {
+                        if (!pendingWrite.isSchemeFile()) throw IOException("Pending document content is not a local file")
+                        val sourceFile = pendingWrite.getUriObject().toFile()
+                        if (!sourceFile.isFile) throw IOException("Pending document content is unavailable")
+                        sourceFile.inputStream().use { input ->
+                            tempFile.outputStream().use { output -> input.copyTo(output) }
+                        }
+                    } else {
+                        val latestFile = runCatching {
+                            ApiRepository.getFileDetails(file, AccountUtils.getHttpClient(userDrive.userId)).data
+                        }.getOrNull() ?: file
+                        val descriptor = getDataFile(context, latestFile, userDrive, ParcelFileDescriptor.MODE_READ_ONLY)
+                            ?: throw IOException("Document content is unavailable")
+                        ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
+                            tempFile.outputStream().use { output -> input.copyTo(output) }
+                        }
+                    }
+                }
+                tempFile
+            } catch (exception: Exception) {
+                tempFile.delete()
+                throw exception
+            }
+        }
     }
 
     private fun writeDataFile(context: Context, file: File, userDrive: UserDrive, accessMode: Int): ParcelFileDescriptor? {
-        val tempFile = createTempFile(file.parentId, file.name)
+        val tempFile = prepareTempFile(context, file, userDrive, accessMode)
         val cacheFile = file.getCacheFile(context, userDrive)
         val handler = Handler(context.mainLooper)
 
         return ParcelFileDescriptor.open(tempFile, accessMode, handler) { exception: IOException? ->
             if (exception == null) {
                 cloudScope.launch {
-                    UploadFile(
-                        uri = tempFile.toUri().toString(),
-                        driveId = userDrive.driveId,
-                        fileCreatedAt = Date(),
-                        fileName = file.name,
-                        fileSize = tempFile.length(),
-                        remoteFolder = file.parentId,
-                        type = UploadFile.Type.CLOUD_STORAGE.name,
-                        userId = userDrive.userId,
-                    ).store()
+                    try {
+                        storeCloudStorageUpload(tempFile, file, userDrive)
+                    } catch (exception: Exception) {
+                        tempFile.delete()
+                        Sentry.captureException(exception) { scope -> scope.level = SentryLevel.WARNING }
+                        return@launch
+                    }
                     context.syncImmediately(isAutomaticTrigger = false)
                     CacheFileLocks.withLock(cacheFile) { cacheFile.delete() }
                 }
             } else {
+                tempFile.delete()
                 exception.printStackTrace()
                 Sentry.captureException(exception) { scope -> scope.level = SentryLevel.INFO }
             }
         }
     }
 
-    private fun getDataFile(
+    private suspend fun storeCloudStorageUpload(tempFile: IOFile, file: File, userDrive: UserDrive) {
+        val now = Date()
+        val uploadFile = UploadFile(
+            uri = tempFile.toUri().toString(),
+            driveId = userDrive.driveId,
+            fileCreatedAt = now,
+            fileModifiedAt = now,
+            fileName = file.name,
+            fileSize = tempFile.length(),
+            remoteFolder = file.parentId,
+            remoteFileId = file.id,
+            type = UploadFile.Type.CLOUD_STORAGE.name,
+            userId = userDrive.userId,
+        )
+        val pendingWrites = UploadFile.getCloudStorageWrites(
+            userId = userDrive.userId,
+            driveId = userDrive.driveId,
+            fileId = file.id,
+            remoteFolder = file.parentId,
+            fileName = file.name,
+        )
+        val lockKeys = pendingWrites.mapTo(mutableSetOf()) { it.cloudStorageWriteKey() }.apply {
+            add(cloudStorageWriteKey(userDrive.userId, userDrive.driveId, file.id))
+        }
+
+        CloudStorageWriteLocks.withLocks(lockKeys) {
+            UploadFile.replaceCloudStorageWrite(uploadFile)
+        }
+    }
+
+    private suspend fun getDataFile(
         context: Context,
         file: File,
         userDrive: UserDrive,
@@ -723,39 +815,37 @@ class CloudStorageProvider : DocumentsProvider() {
         val cacheFile = file.getCacheFile(context, userDrive)
         val offlineFile = file.getOfflineFile(context, userDrive.userId)
 
-        return runBlocking {
-            CacheFileLocks.withLock(cacheFile) {
-                try {
-                    // Get offline file if it's intact
-                    if (offlineFile != null && file.isOfflineAndIntact(offlineFile)) {
-                        return@withLock ParcelFileDescriptor.open(offlineFile, accessMode)
-                    }
-
-                    // Get cache file if it's exists and if the file is updated
-                    if (!file.isObsolete(cacheFile) && file.size == cacheFile.length()) {
-                        return@withLock ParcelFileDescriptor.open(cacheFile, accessMode)
-                    }
-
-                    // Download data file
-                    val okHttpClient = AccountUtils.getHttpClient(userDrive.userId)
-                    val response = DownloadOfflineFileManager.downloadFileResponse(
-                        fileUrl = ApiRoutes.downloadFile(file),
-                        okHttpClient = okHttpClient,
-                        downloadInterceptor = DownloadOfflineFileManager.downloadProgressInterceptor(onProgress = { progress ->
-                            SentryLog.i(TAG, "open currentProgress: $progress")
-                        })
-                    )
-
-                    if (response.isSuccessful) {
-                        DownloadOfflineFileManager.saveRemoteData(TAG, response, cacheFile)
-                        cacheFile.setLastModified(file.getLastModifiedInMilliSecond())
-                        return@withLock ParcelFileDescriptor.open(cacheFile, accessMode)
-                    }
-                } catch (exception: Exception) {
-                    SentryLog.e(TAG, "An error has occurred on getDataFile", exception)
+        return CacheFileLocks.withLock(cacheFile) {
+            try {
+                // Get offline file if it's intact
+                if (offlineFile != null && file.isOfflineAndIntact(offlineFile)) {
+                    return@withLock ParcelFileDescriptor.open(offlineFile, accessMode)
                 }
-                null
+
+                // Get cache file if it exists as a regular file and is updated
+                if (cacheFile.isFile && !file.isObsolete(cacheFile) && file.size == cacheFile.length()) {
+                    return@withLock ParcelFileDescriptor.open(cacheFile, accessMode)
+                }
+
+                // Download data file
+                val okHttpClient = AccountUtils.getHttpClient(userDrive.userId)
+                val response = DownloadOfflineFileManager.downloadFileResponse(
+                    fileUrl = ApiRoutes.downloadFile(file),
+                    okHttpClient = okHttpClient,
+                    downloadInterceptor = DownloadOfflineFileManager.downloadProgressInterceptor(onProgress = { progress ->
+                        SentryLog.i(TAG, "open currentProgress: $progress")
+                    })
+                )
+
+                if (response.isSuccessful) {
+                    DownloadOfflineFileManager.saveRemoteData(TAG, response, cacheFile)
+                    cacheFile.setLastModified(file.getLastModifiedInMilliSecond())
+                    return@withLock ParcelFileDescriptor.open(cacheFile, accessMode)
+                }
+            } catch (exception: Exception) {
+                SentryLog.e(TAG, "An error has occurred on getDataFile", exception)
             }
+            null
         }
     }
 

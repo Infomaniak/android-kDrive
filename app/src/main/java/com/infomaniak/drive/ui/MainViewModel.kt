@@ -78,6 +78,7 @@ import com.infomaniak.drive.utils.SyncUtils.isSyncScheduled
 import com.infomaniak.drive.utils.SyncUtils.syncImmediately
 import com.infomaniak.drive.utils.Utils
 import com.infomaniak.drive.utils.find
+import com.infomaniak.drive.utils.resolveContainedFile
 import io.realm.Realm
 import io.sentry.Breadcrumb
 import io.sentry.Sentry
@@ -712,7 +713,7 @@ class MainViewModel(
     private fun moveIfOfflineFileOrDelete(file: File, ioFile: IOFile, newParent: File) {
         if (file.isOffline) {
             val offlineFile = newParent.getOfflineFile(application) ?: return
-            val destinationFile = IOFile("$offlineFile/${file.name}")
+            val destinationFile = offlineFile.resolveContainedFile(file.name) ?: return
             ioFile.renameTo(destinationFile)
         } else {
             ioFile.delete()
