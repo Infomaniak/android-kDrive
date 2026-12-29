@@ -448,7 +448,9 @@ class SaveExternalFilesActivity : BaseActivity() {
                             stored
                         }
                         if (isStored) {
-                            syncImmediately(isAutomaticTrigger = false)
+                            withContext(Dispatchers.IO) {
+                                syncImmediately(isAutomaticTrigger = false)
+                            }
                             finish()
                         } else {
                             hideProgressCatching(R.string.buttonSave)
