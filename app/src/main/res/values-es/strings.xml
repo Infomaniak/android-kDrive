@@ -283,6 +283,7 @@
     <string name="errorNoSupportingAppFound">No hay ninguna aplicación instalada compatible con este archivo</string>
     <string name="errorPreviewDeleted">Se ha eliminado definitivamente este archivo</string>
     <string name="errorPreviewTrash">La vista previa de un archivo en la papelera no está disponible</string>
+    <string name="errorPublicShareImportOtherDrive">Estos archivos solo se pueden añadir al kDrive seleccionado.</string>
     <string name="errorQuotaExceeded">Espacio insuficiente en tu kDrive</string>
     <string name="errorRename">Error al cambiar el nombre</string>
     <string name="errorRestore">Error al restaurar</string>

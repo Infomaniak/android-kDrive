@@ -293,6 +293,7 @@
     <string name="errorNoSupportingAppFound">Ten plik nie jest obsługiwany przez żadną zainstalowaną aplikację</string>
     <string name="errorPreviewDeleted">Ten plik został trwale usunięty</string>
     <string name="errorPreviewTrash">Podgląd pliku w koszu nie jest możliwy</string>
+    <string name="errorPublicShareImportOtherDrive">Te pliki można dodać tylko do wybranego kDrive.</string>
     <string name="errorQuotaExceeded">Brak miejsca na Twoim kDrive</string>
     <string name="errorRename">Błąd zmiany nazwy</string>
     <string name="errorRestore">Błąd przywracania</string>

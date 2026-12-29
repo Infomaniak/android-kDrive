@@ -283,6 +283,7 @@
     <string name="errorNoSupportingAppFound">Το αρχείο δεν υποστηρίζεται από καμία εγκατεστημένη εφαρμογή</string>
     <string name="errorPreviewDeleted">Αυτό το αρχείο διαγράφηκε οριστικά</string>
     <string name="errorPreviewTrash">Η προεπισκόπηση αρχείου στον κάδο δεν είναι δυνατή</string>
+    <string name="errorPublicShareImportOtherDrive">Αυτά τα αρχεία μπορούν να προστεθούν μόνο στο επιλεγμένο kDrive.</string>
     <string name="errorQuotaExceeded">Δεν υπάρχει αρκετός χώρος στο kDrive σας</string>
     <string name="errorRename">Σφάλμα μετονομασίας</string>
     <string name="errorRestore">Σφάλμα επαναφοράς</string>

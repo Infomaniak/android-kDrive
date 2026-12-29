@@ -32,8 +32,6 @@ import androidx.core.graphics.toColorInt
 import androidx.core.net.toUri
 import androidx.core.view.isVisible
 import androidx.core.widget.addTextChangedListener
-import androidx.lifecycle.MutableLiveData
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.navArgs
 import com.google.android.material.textfield.TextInputEditText
@@ -57,14 +55,24 @@ import com.infomaniak.drive.R
 import com.infomaniak.drive.data.cache.DriveInfosController
 import com.infomaniak.drive.data.cache.FileController
 import com.infomaniak.drive.data.models.AppSettings
+import com.infomaniak.drive.data.models.DriveIdentity
 import com.infomaniak.drive.data.models.File
+import com.infomaniak.drive.data.models.SaveBlocker
+import com.infomaniak.drive.data.models.SaveExternalDriveInfo
+import com.infomaniak.drive.data.models.SaveExternalEffect
+import com.infomaniak.drive.data.models.SaveExternalEnvironment
+import com.infomaniak.drive.data.models.SaveExternalEvent
+import com.infomaniak.drive.data.models.SaveExternalPrefV2
+import com.infomaniak.drive.data.models.SaveExternalSource
+import com.infomaniak.drive.data.models.SaveExternalState
 import com.infomaniak.drive.data.models.UiSettings
-import com.infomaniak.drive.data.models.UiSettings.SaveExternalFilesData
 import com.infomaniak.drive.data.models.UploadFile
 import com.infomaniak.drive.data.models.UserDrive
 import com.infomaniak.drive.data.models.drive.Drive
+import com.infomaniak.drive.data.models.isValidFor
+import com.infomaniak.drive.data.models.saveBlocker
+import com.infomaniak.drive.data.models.uploadTarget
 import com.infomaniak.drive.databinding.ActivitySaveExternalFileBinding
-import com.infomaniak.drive.extensions.whenResultIsOk
 import com.infomaniak.drive.ui.fileList.SelectFolderActivity
 import com.infomaniak.drive.ui.fileList.SelectFolderActivityArgs
 import com.infomaniak.drive.ui.menu.settings.SelectDriveDialog
@@ -73,7 +81,6 @@ import com.infomaniak.drive.utils.AccountUtils
 import com.infomaniak.drive.utils.DrivePermissions
 import com.infomaniak.drive.utils.IOFile
 import com.infomaniak.drive.utils.SyncUtils.syncImmediately
-import com.infomaniak.drive.utils.Utils.OTHER_ROOT_ID
 import com.infomaniak.drive.utils.isUrlFile
 import com.infomaniak.drive.utils.isValidUrl
 import com.infomaniak.drive.utils.showOrHideEmptyError
@@ -106,13 +113,25 @@ class SaveExternalFilesActivity : BaseActivity() {
     private var currentUri: Uri? = null
     private var isMultiple = false
 
-    private var driveIdSharedWithMe: Int? = null
+    private val selectFolderResultLauncher = registerForActivityResult(StartActivityForResult()) { result ->
+        if (result.resultCode != RESULT_OK) {
+            dispatch(SaveExternalEvent.PickerCanceled)
+            return@registerForActivityResult
+        }
 
-    private val selectFolderResultLauncher = registerForActivityResult(StartActivityForResult()) {
-        it.whenResultIsOk { data ->
-            data?.extras?.let { bundle ->
-                saveExternalFilesViewModel.folderId.value = SelectFolderActivityArgs.fromBundle(bundle).folderId
-            }
+        val args = result.data?.extras?.let { bundle ->
+            runCatching { SelectFolderActivityArgs.fromBundle(bundle) }.getOrNull()
+        }
+        if (args == null) {
+            dispatch(SaveExternalEvent.PickerMalformed)
+        } else {
+            dispatch(
+                SaveExternalEvent.PickerOk(
+                    destinationUserDrive = args.destinationUserDrive?.toDriveIdentity(),
+                    folderId = args.folderId,
+                    folderName = args.folderName,
+                )
+            )
         }
     }
 
@@ -127,11 +146,13 @@ class SaveExternalFilesActivity : BaseActivity() {
         }
 
         setupDrivePermissions()
-        activeDefaultUser()
         trackUserId(AccountUtils.currentUserId)
+        setupDriveSelection()
         fetchSelectedDrive()
-        fetchFolder()
+        fetchDestination()
+        setupSelectPath()
         setupSaveButton()
+        initializeDestination()
 
         fileNameEdit.selectAllButFileExtension()
 
@@ -181,62 +202,151 @@ class SaveExternalFilesActivity : BaseActivity() {
         }
     }
 
-    private fun activeDefaultUser() {
+    private fun setupDriveSelection() {
         AccountUtils.getAllUsers().observe(this) { users ->
             if (users.size > 1) activeSelectDrive()
         }
-        val currentUserDrives = DriveInfosController.getDrives(AccountUtils.currentUserId)
-        if (currentUserDrives.size > 1) activeSelectDrive()
-        var (userId, driveId) = getSelectedFolder()
-        var drive = DriveInfosController.getDrive(userId, driveId)
-        if (drive == null) {
-            userId = AccountUtils.currentUserId
-            drive = AccountUtils.getCurrentDrive()
-        }
-
-        selectDriveViewModel.apply {
-            selectedUserId.value = userId
-            selectedDrive.value = drive
+        lifecycleScope.launch {
+            val hasMultipleDrives = withContext(Dispatchers.IO) {
+                DriveInfosController.getDrives(AccountUtils.currentUserId).size > 1
+            }
+            if (hasMultipleDrives) activeSelectDrive()
         }
     }
+
+    private fun initializeDestination(forceInit: Boolean = false) {
+        if (!forceInit && saveExternalFilesViewModel.isInitialized) return
+
+        saveExternalFilesViewModel.startInitialization()
+        binding.saveButton.isEnabled = false
+        binding.selectPath.isEnabled = false
+        lifecycleScope.launch {
+            val initialization = withContext(Dispatchers.IO) {
+                val source = createSaveExternalSource()
+                val environment = createSaveExternalEnvironment()
+                val state = saveExternalFilesViewModel.prepareInitialization(
+                    source = source,
+                    environment = environment,
+                    isPublicShare = navigationArgs.isPublicShare,
+                    forceInit = forceInit,
+                )
+                val pickerDrive = state.pickerDrive?.let {
+                    DriveInfosController.getDrive(it.userId, it.driveId, sharedWithMe = false)
+                }
+                DestinationInitialization(state, source, environment, pickerDrive)
+            }
+
+            selectDriveViewModel.selectedUserId.value = initialization.state.pickerDrive?.userId
+            selectDriveViewModel.selectedDrive.value = initialization.pickerDrive
+            val effect = saveExternalFilesViewModel.applyInitialization(
+                state = initialization.state,
+                source = initialization.source,
+                environment = initialization.environment,
+                isPublicShare = navigationArgs.isPublicShare,
+            )
+            handleEffect(effect)
+        }
+    }
+
+    private fun createSaveExternalSource() = SaveExternalSource(
+        userId = navigationArgs.userId,
+        driveId = navigationArgs.driveId,
+        folderId = navigationArgs.folderId,
+        currentUserId = AccountUtils.currentUserId,
+        currentDrive = AccountUtils.getCurrentDrive()?.toSaveExternalDriveInfo(),
+        preference = uiSettings.readSaveExternalPref(),
+    )
+
+    private fun createSaveExternalEnvironment(): SaveExternalEnvironment {
+        val connectedUserIds = AccountUtils.getAllUsersSync().mapTo(mutableSetOf()) { it.id }
+        return SaveExternalEnvironment(
+            isUserConnected = { userId -> userId in connectedUserIds },
+            getDrive = { userId, driveId, sharedWithMe ->
+                DriveInfosController.getDrive(userId, driveId, sharedWithMe)?.toSaveExternalDriveInfo()
+            },
+            getFirstMemberDrive = { userId ->
+                DriveInfosController.getDrive(userId = userId, sharedWithMe = false)?.toSaveExternalDriveInfo()
+            },
+            getFolderName = { drive, folderId ->
+                FileController.getFileByUid(
+                    fileId = folderId,
+                    userDrive = UserDrive(drive.userId, drive.driveId, drive.sharedWithMe),
+                )?.name
+            },
+        )
+    }
+
+    private fun Drive.toDriveIdentity() = DriveIdentity(
+        userId = userId,
+        driveId = id,
+        sharedWithMe = sharedWithMe,
+    )
+
+    private fun Drive.toSaveExternalDriveInfo() = SaveExternalDriveInfo(
+        identity = toDriveIdentity(),
+        name = name,
+    )
+
+    private fun UserDrive.toDriveIdentity() = DriveIdentity(
+        userId = userId,
+        driveId = driveId,
+        sharedWithMe = sharedWithMe,
+    )
 
     private fun fetchSelectedDrive() = with(selectDriveViewModel) {
-        selectedDrive.observe(this@SaveExternalFilesActivity) {
-            it?.let { drive ->
-                displaySelectedDrive(drive)
-                binding.saveButton.isEnabled = false
-                binding.pathTitle.isVisible = true
-                setupSelectPath()
-                with(getSelectedFolder()) {
-                    saveExternalFilesViewModel.folderId.value = if (userId == selectedUserId.value && driveId == drive.id) {
-                        folderId
-                    } else {
-                        null
-                    }
-                }
-            } ?: run {
-                displayDriveSelection()
-            }
+        selectedDrive.observe(this@SaveExternalFilesActivity) { drive ->
+            drive?.let(::displaySelectedDrive) ?: displayDriveSelection()
+            if (drive != null) dispatch(SaveExternalEvent.DriveSelected(drive.toDriveIdentity()))
+            checkEnabledSaveButton()
         }
     }
 
-    private fun getSelectedFolder(): SaveExternalFilesData {
-        return if (canUseExternalFilesPref()) {
-            uiSettings.getSaveExternalFilesPref()
+    private fun fetchDestination() {
+        saveExternalFilesViewModel.state.observe(this) { state ->
+            if (!saveExternalFilesViewModel.isInitialized) return@observe
+            displayDestination(state)
+            checkEnabledSaveButton()
+        }
+    }
+
+    private fun displayDestination(state: SaveExternalState) = with(binding) {
+        val pickerDrive = state.pickerDrive
+        val destination = state.destination?.takeIf {
+            it.isValidFor(pickerDrive, navigationArgs.isPublicShare)
+        }
+        selectPath.isEnabled = pickerDrive != null
+
+        if (destination == null) {
+            pathName.setText(R.string.selectFolderTitle)
+        } else if (destination.drive.driveId == pickerDrive?.driveId) {
+            pathName.text = destination.folderName
         } else {
-            val folderId = if (navigationArgs.folderId == -1) {
-                uiSettings.getSaveExternalFilesPref().folderId
-            } else {
-                navigationArgs.folderId
-            }
-
-            SaveExternalFilesData(navigationArgs.userId, navigationArgs.driveId, folderId)
+            val destinationDriveName = DriveInfosController.getDrive(
+                userId = destination.drive.userId,
+                driveId = destination.drive.driveId,
+            )?.name ?: getString(R.string.sharedWithMeTitle)
+            pathName.text = getString(
+                R.string.saveExternalDestinationPathTemplate,
+                destinationDriveName,
+                destination.folderName,
+            )
         }
     }
 
-    private fun canUseExternalFilesPref() = navigationArgs.userId == -1
+    private fun dispatch(event: SaveExternalEvent) {
+        handleEffect(saveExternalFilesViewModel.dispatch(event))
+    }
 
-    private fun canSaveFilesPref() = canUseExternalFilesPref() || navigationArgs.folderId == -1
+    private fun handleEffect(effect: SaveExternalEffect?) {
+        when (effect) {
+            SaveExternalEffect.PublicShareOtherDriveRejected -> {
+                showSnackbar(R.string.errorPublicShareImportOtherDrive)
+            }
+            null -> Unit
+        }
+    }
+
+    private fun canSaveFilesPref() = navigationArgs.userId == -1 || navigationArgs.folderId == -1
 
     private fun displaySelectedDrive(drive: Drive) = with(binding) {
         driveIcon.imageTintList = ColorStateList.valueOf(drive.preferences.color.toColorInt())
@@ -250,16 +360,21 @@ class SaveExternalFilesActivity : BaseActivity() {
         driveName.setText(R.string.selectDriveTitle)
     }
 
-    private fun setupSelectPath() {
-        binding.selectPath.apply {
+    private fun setupSelectPath() = with(binding) {
+        pathTitle.isVisible = true
+        selectPath.apply {
             isVisible = true
             setOnClickListener {
+                val pickerDrive = saveExternalFilesViewModel.currentState.pickerDrive
+                if (!saveExternalFilesViewModel.isInitialized || pickerDrive == null) {
+                    return@setOnClickListener
+                }
                 Intent(this@SaveExternalFilesActivity, SelectFolderActivity::class.java).apply {
                     putExtras(
                         SelectFolderActivityArgs(
-                            userId = selectDriveViewModel.selectedUserId.value!!,
+                            userId = pickerDrive.userId,
+                            driveId = pickerDrive.driveId,
                             fromSaveExternal = true,
-                            driveId = selectDriveViewModel.selectedDrive.value?.id!!,
                         ).toBundle()
                     )
                     selectFolderResultLauncher.launch(this)
@@ -268,85 +383,81 @@ class SaveExternalFilesActivity : BaseActivity() {
         }
     }
 
-    private fun fetchFolder() = with(selectDriveViewModel) {
-        saveExternalFilesViewModel.folderId.observe(this@SaveExternalFilesActivity) { folderId ->
-
-            val folder = if (selectedUserId.value == null || selectedDrive.value?.id == null || folderId == null) {
-                null
-            } else {
-                val userDrive = UserDrive(
-                    userId = selectedUserId.value!!,
-                    driveId = selectedDrive.value!!.id,
-                    sharedWithMe = selectedDrive.value!!.sharedWithMe,
-                )
-                driveIdSharedWithMe = FileController.getSharedDrive(userDrive.userId, folderId)?.driveId
-
-                FileController.getFileByUidOrId(folderId, userDrive) ?: FileController.getFileByUidOrId(
-                    fileId = folderId,
-                    userDrive = UserDrive(
-                        userId = selectedUserId.value!!,
-                        sharedWithMe = true,
-                    )
-                )
-            }
-
-            folder?.let {
-                binding.pathName.text = folder.name
-                checkEnabledSaveButton()
-            } ?: run {
-                binding.pathName.setText(R.string.selectFolderTitle)
-            }
-        }
-    }
-
-    private fun setupSaveButton() = with(selectDriveViewModel) {
-        binding.saveButton.apply {
+    private fun setupSaveButton() = with(binding) {
+        saveButton.apply {
             initProgress(this@SaveExternalFilesActivity)
             setOnClickListener {
-                if (getDestinationDrive()?.isDriveFull == true) {
-                    trackMyKSuiteEvent(MatomoName.TryAddingFileWithDriveFull.value)
-                    showSnackbar(R.string.errorQuotaExceeded)
-                    return@setOnClickListener
-                }
-
-                if (navigationArgs.isPublicShare) {
-                    Intent().apply {
-                        putExtra(DESTINATION_DRIVE_ID_KEY, selectDriveViewModel.selectedDrive.value?.id)
-                        putExtra(DESTINATION_FOLDER_ID_KEY, saveExternalFilesViewModel.folderId.value)
-                        putExtra(DESTINATION_USER_ID_KEY, selectedUserId.value)
-                        setResult(RESULT_OK, this)
-                    }
-                    finish()
-                    return@setOnClickListener
-                }
+                if (!saveExternalFilesViewModel.isInitialized) return@setOnClickListener
+                val state = saveExternalFilesViewModel.currentState
+                val pickerDrive = state.pickerDrive ?: return@setOnClickListener
+                val target = uploadTarget(state, navigationArgs.isPublicShare) ?: return@setOnClickListener
 
                 showProgressCatching()
-                if (backgroundUploadPermissions.hasNeededPermissions(requestIfNotGranted = true)) {
-                    val userId = selectedUserId.value!!
-                    val driveId = selectedDrive.value?.id!!
-                    val folderId = saveExternalFilesViewModel.folderId.value!!
+                lifecycleScope.launch {
+                    val isUserConnected = withContext(Dispatchers.IO) {
+                        AccountUtils.getAllUsersSync().any { it.id == target.userId }
+                    }
+                    if (!isUserConnected) {
+                        hideProgressCatching(R.string.buttonSave)
+                        initializeDestination(forceInit = true)
+                        showSnackbar(R.string.errorSave)
+                        return@launch
+                    }
 
-                    if (canSaveFilesPref()) uiSettings.setSaveExternalFilesPref(userId, driveId, folderId)
+                    val destDrive = withContext(Dispatchers.IO) {
+                        DriveInfosController.getDrive(target.userId, target.driveId)
+                    }
+                    when (val blocker = saveBlocker(destDrive)) {
+                        is SaveBlocker.Maintenance -> {
+                            showSnackbar(resources.getQuantityString(R.plurals.driveMaintenanceTitle, 1, blocker.name))
+                            hideProgressCatching(R.string.buttonSave)
+                            return@launch
+                        }
+                        SaveBlocker.QuotaExceeded -> {
+                            trackMyKSuiteEvent(MatomoName.TryAddingFileWithDriveFull.value)
+                            showSnackbar(R.string.errorQuotaExceeded)
+                            hideProgressCatching(R.string.buttonSave)
+                            return@launch
+                        }
+                        null -> Unit
+                    }
 
-                    lifecycleScope.launch(Dispatchers.IO) {
-                        if (storeFiles(userId, driveIdSharedWithMe ?: driveId, folderId)) {
+                    if (navigationArgs.isPublicShare) {
+                        Intent().apply {
+                            putExtra(DESTINATION_DRIVE_ID_KEY, target.driveId)
+                            putExtra(DESTINATION_FOLDER_ID_KEY, target.folderId)
+                            putExtra(DESTINATION_USER_ID_KEY, target.userId)
+                            setResult(RESULT_OK, this)
+                        }
+                        finish()
+                        return@launch
+                    }
+
+                    if (backgroundUploadPermissions.hasNeededPermissions(requestIfNotGranted = true)) {
+                        val isStored = withContext(Dispatchers.IO) {
+                            val stored = storeFiles(target.userId, target.driveId, target.folderId)
+                            if (stored && !navigationArgs.isPublicShare && canSaveFilesPref()) {
+                                uiSettings.writeSaveExternalPref(
+                                    SaveExternalPrefV2(
+                                        userId = pickerDrive.userId,
+                                        pickerDriveId = pickerDrive.driveId,
+                                        destination = state.destination,
+                                    )
+                                )
+                            }
+                            stored
+                        }
+                        if (isStored) {
                             syncImmediately(isAutomaticTrigger = false)
                             finish()
                         } else {
-                            withContext(Dispatchers.Main) {
-                                hideProgressCatching(R.string.buttonSave)
-                                showSnackbar(R.string.errorSave)
-                            }
+                            hideProgressCatching(R.string.buttonSave)
+                            showSnackbar(R.string.errorSave)
                         }
                     }
                 }
             }
         }
-    }
-    
-    private fun getDestinationDrive(): Drive? = with(selectDriveViewModel) {
-        val sharedDriveId = driveIdSharedWithMe ?: return selectedDrive.value
-        return DriveInfosController.getDrive(userId = selectedUserId.value, driveId = sharedDriveId)
     }
 
     override fun onResume() {
@@ -440,11 +551,10 @@ class SaveExternalFilesActivity : BaseActivity() {
     }
 
     private fun isValidFields(): Boolean {
+        val state = saveExternalFilesViewModel.currentState
         return (isMultiple || !binding.fileNameEdit.showOrHideEmptyError() || navigationArgs.isPublicShare) &&
-                selectDriveViewModel.selectedUserId.value != null &&
-                selectDriveViewModel.selectedDrive.value != null &&
-                saveExternalFilesViewModel.folderId.value != null &&
-                saveExternalFilesViewModel.folderId.value != OTHER_ROOT_ID
+                saveExternalFilesViewModel.isInitialized &&
+                state.destination?.isValidFor(state.pickerDrive, navigationArgs.isPublicShare) == true
     }
 
     private fun activeSelectDrive() = with(binding) {
@@ -571,10 +681,12 @@ class SaveExternalFilesActivity : BaseActivity() {
         return fileNameFor(uri = this) ?: toString()
     }
 
-    class SaveExternalFilesViewModel : ViewModel() {
-        val folderId = MutableLiveData<Int?>()
-        val firstFocus = MutableLiveData(true)
-    }
+    private data class DestinationInitialization(
+        val state: SaveExternalState,
+        val source: SaveExternalSource,
+        val environment: SaveExternalEnvironment,
+        val pickerDrive: Drive?,
+    )
 
     companion object {
         const val SHARED_FILE_FOLDER = "shared_files"

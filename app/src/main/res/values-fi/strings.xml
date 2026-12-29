@@ -283,6 +283,7 @@
     <string name="errorNoSupportingAppFound">Mikään asennettu sovellus ei tue tätä tiedostoa</string>
     <string name="errorPreviewDeleted">Tämä tiedosto on poistettu pysyvästi</string>
     <string name="errorPreviewTrash">Tiedoston esikatselu roskakorissa ei ole mahdollista</string>
+    <string name="errorPublicShareImportOtherDrive">Nämä tiedostot voi lisätä vain valittuun kDriveen.</string>
     <string name="errorQuotaExceeded">Ei tarpeeksi tilaa kDrivessa</string>
     <string name="errorRename">Uudelleennimeämisvirhe</string>
     <string name="errorRestore">Palautusvirhe</string>

@@ -33,7 +33,6 @@ import com.infomaniak.drive.data.models.SyncSettings.SavePicturesDate
 import com.infomaniak.drive.ui.bottomSheetDialogs.BackgroundSyncPermissionsBottomSheetDialog.Companion.manufacturerWarning
 import com.infomaniak.drive.ui.home.RootFileTreeCategory
 import com.infomaniak.drive.utils.AccountUtils
-import com.infomaniak.drive.utils.Utils
 
 class UiSettings(context: Context) : SharedValues {
 
@@ -42,18 +41,6 @@ class UiSettings(context: Context) : SharedValues {
     fun removeUiSettings() = sharedPreferences.transaction { clear() }
 
     //region Save External
-    fun getSaveExternalFilesPref() = SaveExternalFilesData(
-        userId = saveExternalFilesUserId,
-        driveId = saveExternalFilesDriveId,
-        folderId = if (saveExternalFilesFolderId >= Utils.ROOT_ID) saveExternalFilesFolderId else null,
-    )
-
-    fun setSaveExternalFilesPref(userId: Int, driveId: Int, folderId: Int) {
-        saveExternalFilesUserId = userId
-        saveExternalFilesDriveId = driveId
-        saveExternalFilesFolderId = folderId
-    }
-
     private var saveExternalFilesUserId by sharedValue(SAVE_EXTERNAL_FILES_USER_ID_KEY, -1)
     private var saveExternalFilesDriveId by sharedValue(SAVE_EXTERNAL_FILES_DRIVE_ID_KEY, -1)
     private var saveExternalFilesFolderId by sharedValue(SAVE_EXTERNAL_FILES_FOLDER_ID_KEY, -1)
@@ -124,12 +111,6 @@ class UiSettings(context: Context) : SharedValues {
             SortTypeUsage.TRASH -> Unit
         }
     }
-
-    data class SaveExternalFilesData(
-        val userId: Int,
-        val driveId: Int,
-        val folderId: Int?,
-    )
 
     companion object {
 

@@ -283,6 +283,7 @@
     <string name="errorNoSupportingAppFound">This file is not supported by any installed application</string>
     <string name="errorPreviewDeleted">This file has been permanently deleted</string>
     <string name="errorPreviewTrash">Previewing a file in the trash is not possible</string>
+    <string name="errorPublicShareImportOtherDrive">These files can only be added to the selected kDrive.</string>
     <string name="errorQuotaExceeded">Not enough space on your kDrive</string>
     <string name="errorRename">Rename error</string>
     <string name="errorRestore">Recover error</string>

@@ -283,6 +283,7 @@
     <string name="errorNoSupportingAppFound">Il file non è supportato da nessuna delle applicazioni installate</string>
     <string name="errorPreviewDeleted">Il file è stato eliminato definitivamente</string>
     <string name="errorPreviewTrash">L’anteprima di un file spostato nel cestino non è disponibile</string>
+    <string name="errorPublicShareImportOtherDrive">Questi file possono essere aggiunti solo al kDrive selezionato.</string>
     <string name="errorQuotaExceeded">Spazio insufficiente sul kDrive</string>
     <string name="errorRename">Errore durante la rinomina</string>
     <string name="errorRestore">Errore durante il ripristino</string>
