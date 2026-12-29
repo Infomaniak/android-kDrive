@@ -100,6 +100,38 @@ class SaveExternalSourceTest {
     }
 
     @Test
+    fun `explicit member folder in shared cache keeps the member identity`() {
+        val sharedIdentity = driveA.identity.copy(sharedWithMe = true)
+
+        val state = resolveInitialState(
+            source(folderId = FOLDER_ID),
+            environment(folderNames = mapOf((sharedIdentity to FOLDER_ID) to "Shared cache folder")),
+            isPublicShare = false,
+        )
+
+        assertEquals(
+            SaveExternalState(
+                pickerDrive = driveA.identity,
+                destination = SaveDestination(driveA.identity, FOLDER_ID, "Shared cache folder"),
+            ),
+            state,
+        )
+    }
+
+    @Test
+    fun `explicit member folder shared cache lookup is scoped to the same drive`() {
+        val otherDriveSharedIdentity = driveB.identity.copy(sharedWithMe = true)
+
+        val state = resolveInitialState(
+            source(folderId = FOLDER_ID),
+            environment(folderNames = mapOf((otherDriveSharedIdentity to FOLDER_ID) to "Other drive folder")),
+            isPublicShare = false,
+        )
+
+        assertEquals(SaveExternalState(driveA.identity, null), state)
+    }
+
+    @Test
     fun `explicit external drive keeps its destination and uses a member picker drive`() {
         val state = resolveInitialState(
             source(driveId = DRIVE_EXTERNAL, folderId = FOLDER_ID),

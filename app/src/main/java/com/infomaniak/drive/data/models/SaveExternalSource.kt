@@ -100,10 +100,13 @@ private fun resolveExplicitFolderSource(
     val memberDrive = environment.connectedMemberDrive(source.userId, source.driveId)
 
     if (memberDrive != null) {
+        val destination = memberDrive.toDestination(source.folderId, environment)
+            ?: environment.getFolderName(memberDrive.identity.copy(sharedWithMe = true), source.folderId)
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { folderName -> SaveDestination(memberDrive.identity, source.folderId, folderName) }
         return SaveExternalState(
             pickerDrive = memberDrive.identity,
-            destination = memberDrive.toDestination(source.folderId, environment)
-                ?.validatedDestination(memberDrive.identity, environment, isPublicShare),
+            destination = destination?.validatedDestination(memberDrive.identity, environment, isPublicShare),
         )
     }
 
