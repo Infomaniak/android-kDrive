@@ -251,11 +251,11 @@ open class File(
     fun isPendingUploadFolder() = isFromUploads && isFolder()
 
     fun isObsolete(dataFile: IOFile): Boolean {
-        return (dataFile.lastModified() / 1000) < lastModifiedAt
+        return !dataFile.isFile || (dataFile.lastModified() / 1000) < lastModifiedAt
     }
 
     fun isIntactFile(dataFile: IOFile): Boolean {
-        return dataFile.length() == size
+        return dataFile.isFile && dataFile.length() == size
     }
 
     fun isObsoleteOrNotIntact(dataFile: IOFile): Boolean {
@@ -271,14 +271,15 @@ open class File(
     }
 
     fun isOfflineFile(context: Context, userId: Int = AccountUtils.currentUserId, checkLocalFile: Boolean = true): Boolean {
-        return isOffline || (checkLocalFile && !isFolder() && getOfflineFile(context, userId)?.exists() == true)
+        return isOffline || (checkLocalFile && !isFolder() && getOfflineFile(context, userId)?.isFile == true)
     }
 
     /**
      * File is offline and local file is the same as in the server (same modification date and size)
      */
     fun isOfflineAndIntact(offlineFile: IOFile): Boolean {
-        return isOffline && ((offlineFile.lastModified() / 1_000L) == lastModifiedAt && isIntactFile(offlineFile))
+        return isOffline && offlineFile.isFile &&
+                (offlineFile.lastModified() / 1_000L) == lastModifiedAt && isIntactFile(offlineFile)
     }
 
     fun getConvertedPdfCache(context: Context, userDrive: UserDrive): IOFile {
@@ -290,14 +291,17 @@ open class File(
     fun getOfflineFile(context: Context, userId: Int = AccountUtils.currentUserId): IOFile? {
         val userDrive = UserDrive(userId, driveId)
         val path = getRemotePath(userDrive)
-        if (path.isEmpty() && (id != ROOT_ID || !isFolder())) return null
+        val isRootFolder = id == ROOT_ID && isFolder() && (path.isEmpty() || path == "/")
+        if (!isRootFolder && (path.isBlank() || path == "/")) return null
 
         val storageFolder = context.externalMediaDirs?.firstOrNull() ?: context.filesDir
         val offlineDirectory = context.getString(R.string.EXPOSED_OFFLINE_DIR)
         val rootFolder = storageFolder.resolveContainedPath("$offlineDirectory/$userId/$driveId") ?: return null
+        if (!isRootFolder) rootFolder.resolveContainedPath(path) ?: return null
+
         val child = if (isFolder()) path else path.substringBeforeLast("/", missingDelimiterValue = "")
         val folder = when {
-            child.isEmpty() || isFolder() && child == "/" -> rootFolder
+            isRootFolder || child.isEmpty() -> rootFolder
             else -> rootFolder.resolveContainedPath(child) ?: return null
         }
         val outputFile = if (isFolder()) folder else folder.resolveContainedFile(name) ?: return null

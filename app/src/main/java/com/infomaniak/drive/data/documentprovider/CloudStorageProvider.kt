@@ -64,6 +64,7 @@ import com.infomaniak.drive.utils.NotificationUtils.buildGeneralNotification
 import com.infomaniak.drive.utils.SyncUtils.syncImmediately
 import com.infomaniak.drive.utils.Utils
 import com.infomaniak.drive.utils.copyToCancellable
+import com.infomaniak.drive.utils.createUniqueTempFile
 import com.infomaniak.drive.utils.idPrefixedFileName
 import com.infomaniak.drive.utils.resolveContainedFile
 import com.infomaniak.drive.utils.resolveContainedPath
@@ -457,8 +458,9 @@ class CloudStorageProvider : DocumentsProvider() {
     }
 
     private fun generateThumbnail(fileId: Int, file: File, userId: String, signal: CancellationSignal?): ParcelFileDescriptor? {
-        val outputFolder = context?.cacheDir?.resolveContainedPath(THUMBNAIL_CACHE_DIRECTORY)
-            ?.apply { if (!exists()) mkdirs() } ?: return null
+        val outputFolder = context?.cacheDir?.resolveContainedPath(
+            "$THUMBNAIL_CACHE_DIRECTORY/$userId/${file.driveId}"
+        )?.apply { if (!exists()) mkdirs() } ?: return null
         val outputFile = outputFolder.resolveContainedFile(idPrefixedFileName(fileId, file.name)) ?: return null
         val thumbnailUrl = ApiRoutes.getThumbnailUrl(file)
 
@@ -473,7 +475,7 @@ class CloudStorageProvider : DocumentsProvider() {
 
                         if (response.isSuccessful && DownloadOfflineFileManager.saveRemoteData(TAG, response, outputFile)) {
                             writeStream.loadFromFile(outputFile)
-                        } else if (outputFile.exists()) {
+                        } else if (outputFile.isFile) {
                             writeStream.loadFromFile(outputFile)
                         } else {
                             writePipe.closeWithError("No thumbnail available")
@@ -676,24 +678,21 @@ class CloudStorageProvider : DocumentsProvider() {
         if (apiResponse.isSuccess() && file != null) {
             FileController.addFileTo(parentFolderId, file, userDrive)
 
-            createTempFile(parentFolderId, file.id, displayName)
-
             return createFileDocumentId(parentDocumentId, file.id)
         }
 
         throw RuntimeException("Copy file failed")
     }
 
-    private fun createTempFile(parentFileId: Int, fileId: Int, displayName: String): IOFile {
-        val tempFileFolder = cacheDir.resolveContainedPath("$parentFileId")
-            ?.apply { if (!exists()) mkdirs() } ?: throw IOException("Invalid document provider cache folder")
-        return tempFileFolder.resolveContainedFile(idPrefixedFileName(fileId, displayName))?.apply {
-            if (!exists()) createNewFile()
-        } ?: throw IOException("Invalid document provider cache file")
+    private fun createTempFile(): IOFile {
+        if (!cacheDir.isDirectory && !cacheDir.mkdirs() && !cacheDir.isDirectory) {
+            throw IOException("Invalid document provider cache folder")
+        }
+        return cacheDir.createUniqueTempFile()
     }
 
     private fun writeDataFile(context: Context, file: File, userDrive: UserDrive, accessMode: Int): ParcelFileDescriptor? {
-        val tempFile = createTempFile(file.parentId, file.id, file.name)
+        val tempFile = createTempFile()
         val cacheFile = file.getCacheFile(context, userDrive)
         val handler = Handler(context.mainLooper)
 
@@ -714,6 +713,7 @@ class CloudStorageProvider : DocumentsProvider() {
                     CacheFileLocks.withLock(cacheFile) { cacheFile.delete() }
                 }
             } else {
+                tempFile.delete()
                 exception.printStackTrace()
                 Sentry.captureException(exception) { scope -> scope.level = SentryLevel.INFO }
             }
@@ -737,8 +737,8 @@ class CloudStorageProvider : DocumentsProvider() {
                         return@withLock ParcelFileDescriptor.open(offlineFile, accessMode)
                     }
 
-                    // Get cache file if it's exists and if the file is updated
-                    if (!file.isObsolete(cacheFile) && file.size == cacheFile.length()) {
+                    // Get cache file if it exists as a regular file and is updated
+                    if (cacheFile.isFile && !file.isObsolete(cacheFile) && file.size == cacheFile.length()) {
                         return@withLock ParcelFileDescriptor.open(cacheFile, accessMode)
                     }
 

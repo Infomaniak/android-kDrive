@@ -21,10 +21,13 @@ import android.content.Context
 import com.infomaniak.drive.R
 import com.infomaniak.drive.utils.IOFile
 import com.infomaniak.drive.utils.Utils
+import com.infomaniak.drive.utils.publicShareCachePath
+import com.infomaniak.drive.utils.resolveContainedPath
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -108,6 +111,90 @@ class FileLocalPathTest {
     }
 
     @Test
+    fun `offline file rejects malformed final path components`() {
+        val storage = tempDir.resolve("storage").apply { mkdirs() }
+        val context = context(storage)
+        val files = listOf(
+            File(id = FILE_ID, driveId = DRIVE_ID, name = "report.pdf", path = "/Documents/..", size = 0L),
+            File(id = FILE_ID, driveId = DRIVE_ID, name = "report.pdf", path = "/", size = 0L),
+            File(id = FILE_ID, driveId = DRIVE_ID, name = "report.pdf", path = "../report.pdf", size = 0L),
+        )
+
+        files.forEach { file -> assertNull(file.getOfflineFile(context, USER_ID), file.path) }
+        assertTrue(storage.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `only the root folder can resolve the drive root path`() {
+        val storage = tempDir.resolve("storage").apply { mkdirs() }
+        val context = context(storage)
+        val nonRootFolder = File(
+            id = FILE_ID,
+            driveId = DRIVE_ID,
+            name = "folder",
+            path = "/",
+            type = File.Type.DIRECTORY.value,
+        )
+        val rootFile = File(id = Utils.ROOT_ID, driveId = DRIVE_ID, name = "root", path = "/")
+
+        assertNull(nonRootFolder.getOfflineFile(context, USER_ID))
+        assertNull(rootFile.getOfflineFile(context, USER_ID))
+        assertTrue(storage.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `offline folder keeps ordinary remote hierarchy`() {
+        val storage = tempDir.resolve("storage").apply { mkdirs() }
+        val file = File(
+            id = FILE_ID,
+            driveId = DRIVE_ID,
+            name = "Documents",
+            path = "/Documents",
+            type = File.Type.DIRECTORY.value,
+        )
+
+        val offlineFile = file.getOfflineFile(context(storage), USER_ID)
+
+        val expected = IOFile(storage, "$OFFLINE_DIRECTORY/$USER_ID/$DRIVE_ID/Documents").canonicalFile
+        assertEquals(expected, offlineFile)
+        assertTrue(offlineFile?.isDirectory == true)
+    }
+
+    @Test
+    fun `missing and non regular files are never considered intact`() {
+        val storage = tempDir.resolve("storage").apply { mkdirs() }
+        val context = context(storage)
+        val file = File(
+            id = FILE_ID,
+            driveId = DRIVE_ID,
+            name = "empty.txt",
+            path = "/empty.txt",
+            size = 0L,
+            isOffline = true,
+        )
+        val offlineFile = file.getOfflineFile(context, USER_ID)!!
+
+        assertTrue(file.isObsoleteOrNotIntact(offlineFile))
+        assertFalse(file.isOfflineAndIntact(offlineFile))
+        assertFalse(file.canUseStoredFile(context, userDrive))
+
+        offlineFile.mkdirs()
+        assertTrue(file.isObsoleteOrNotIntact(offlineFile))
+        assertFalse(file.isOfflineAndIntact(offlineFile))
+    }
+
+    @Test
+    fun `public share cache does not treat a missing empty file as intact`() {
+        val storage = tempDir.resolve("storage").apply { mkdirs() }
+        val file = publicFile(FILE_ID, "share-a", "empty.txt")
+        val cacheFile = IOFile(storage, PUBLIC_SHARE_DIRECTORY).resolveContainedPath(
+            publicShareCachePath(file.driveId, file.publicShareUuid, file.id, file.name)
+        )!!
+
+        assertTrue(file.isObsoleteOrNotIntact(cacheFile))
+    }
+
+    @Test
     fun `unsafe offline preview falls back to id based cache`() = runTest {
         val storage = tempDir.resolve("storage").apply { mkdirs() }
         val cache = tempDir.resolve("cache").apply { mkdirs() }
@@ -120,9 +207,11 @@ class FileLocalPathTest {
             isOffline = true,
         )
 
+        val expected = IOFile(cache, "${File.DOWNLOAD_CACHE_DIRECTORY}/$USER_ID/$DRIVE_ID/$FILE_ID").canonicalFile
+        createEmptyCacheFile(expected, file)
+
         val previewFile = file.convertToIOFile(context(storage, cache), userDrive, onProgress = {})
 
-        val expected = IOFile(cache, "${File.DOWNLOAD_CACHE_DIRECTORY}/$USER_ID/$DRIVE_ID/$FILE_ID").canonicalFile
         assertEquals(expected, previewFile.canonicalFile)
     }
 
@@ -132,11 +221,11 @@ class FileLocalPathTest {
         val context = context(storage)
         val first = publicFile(FILE_ID, "share-a", "report.pdf")
         val second = publicFile(FILE_ID + 1, "share-a", "report.pdf")
-
-        val firstCache = first.convertToIOFile(context, userDrive, onProgress = {})
-        val secondCache = second.convertToIOFile(context, userDrive, onProgress = {})
+        val firstCache = publicCacheFile(storage, first)
+        val secondCache = publicCacheFile(storage, second)
 
         assertEquals(firstCache, first.convertToIOFile(context, userDrive, onProgress = {}))
+        assertEquals(secondCache, second.convertToIOFile(context, userDrive, onProgress = {}))
         assertNotEquals(firstCache, secondCache)
         assertEquals("report.pdf", firstCache.name)
         val publicRoot = IOFile(storage, PUBLIC_SHARE_DIRECTORY).canonicalFile.toPath()
@@ -148,11 +237,27 @@ class FileLocalPathTest {
     fun `public share cache contains a malicious display name`() = runTest {
         val storage = tempDir.resolve("storage").apply { mkdirs() }
         val file = publicFile(FILE_ID, "share-a", "../../databases/user_database")
+        val expectedCache = publicCacheFile(storage, file)
 
         val cacheFile = file.convertToIOFile(context(storage), userDrive, onProgress = {})
 
+        assertEquals(expectedCache, cacheFile)
         assertEquals("user_database", cacheFile.name)
         assertTrue(cacheFile.toPath().startsWith(IOFile(storage, PUBLIC_SHARE_DIRECTORY).canonicalFile.toPath()))
+    }
+
+    private fun publicCacheFile(storage: IOFile, file: File): IOFile {
+        val cacheFile = IOFile(storage, PUBLIC_SHARE_DIRECTORY).resolveContainedPath(
+            publicShareCachePath(file.driveId, file.publicShareUuid, file.id, file.name)
+        )!!
+        return createEmptyCacheFile(cacheFile, file)
+    }
+
+    private fun createEmptyCacheFile(cacheFile: IOFile, file: File): IOFile {
+        cacheFile.parentFile?.mkdirs()
+        cacheFile.createNewFile()
+        file.lastModifiedAt = cacheFile.lastModified() / 1000
+        return cacheFile
     }
 
     private fun publicFile(id: Int, shareUuid: String, name: String) = File(

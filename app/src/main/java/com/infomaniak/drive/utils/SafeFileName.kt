@@ -18,6 +18,7 @@
 package com.infomaniak.drive.utils
 
 import java.io.IOException
+import java.nio.file.Files
 import java.security.MessageDigest
 
 /**
@@ -49,13 +50,20 @@ private fun String.isSafeRelativePath(): Boolean {
 }
 
 /**
- * Resolves a child without allowing traversal, absolute-path tricks, or an existing symlink to escape [this] directory.
+ * Resolves a child without allowing traversal, absolute-path tricks, or symlinks in any relative path component.
  */
 internal fun IOFile.resolveContainedPath(relativePath: String): IOFile? {
     if (!relativePath.isSafeRelativePath()) return null
 
+    val relative = relativePath.removePrefix("/")
+    var currentPath = toPath().toAbsolutePath().normalize()
+    for (component in relative.split('/')) {
+        currentPath = currentPath.resolve(component)
+        if (runCatching { Files.isSymbolicLink(currentPath) }.getOrDefault(true)) return null
+    }
+
     val root = runCatching { canonicalFile }.getOrNull() ?: return null
-    val candidate = IOFile(this, relativePath.removePrefix("/"))
+    val candidate = IOFile(this, relative)
     val normalizedRoot = root.toPath().toAbsolutePath().normalize()
     val canonicalCandidate = runCatching { candidate.canonicalFile }.getOrNull() ?: return null
     return canonicalCandidate.takeIf {

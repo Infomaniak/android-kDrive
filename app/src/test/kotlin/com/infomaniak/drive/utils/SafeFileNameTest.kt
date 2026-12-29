@@ -139,6 +139,22 @@ class SafeFileNameTest {
     }
 
     @Test
+    fun `rejects symlinks even when their targets stay inside root`() {
+        val root = tempDir.resolve("root").apply { mkdirs() }
+        val targetDirectory = root.resolve("actual").apply { mkdirs() }
+        val targetFile = targetDirectory.resolve("report.pdf").apply { writeText("report") }
+        val linksCreated = runCatching {
+            Files.createSymbolicLink(root.toPath().resolve("alias"), targetDirectory.toPath())
+            Files.createSymbolicLink(root.toPath().resolve("alias.pdf"), targetFile.toPath())
+        }.isSuccess
+        assumeTrue(linksCreated, "Symbolic links are not available on this platform")
+
+        assertNotNull(root.resolveContainedPath("actual/report.pdf"))
+        assertNull(root.resolveContainedPath("alias/report.pdf"))
+        assertNull(root.resolveContainedFile("alias.pdf"))
+    }
+
+    @Test
     fun `unique temp files are created atomically without collisions`() {
         val first = tempDir.createUniqueTempFile()
         val second = tempDir.createUniqueTempFile()
