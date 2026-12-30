@@ -777,6 +777,7 @@ object FileController {
         userDrive: UserDrive,
         query: String,
         onResponse: (files: ArrayList<File>) -> Unit,
+        onOfflineFallback: () -> Unit = {},
         cursor: String? = null,
     ) {
         val order = SortType.NAME_AZ
@@ -794,13 +795,17 @@ object FileController {
                 apiResponseData.isNullOrEmpty() -> onResponse(arrayListOf())
                 apiResponse.hasMoreAndCursorExists -> {
                     onResponse(apiResponseData)
-                    cloudStorageSearch(userDrive, query, onResponse, apiResponse.cursor)
+                    cloudStorageSearch(userDrive, query, onResponse, onOfflineFallback, apiResponse.cursor)
                 }
                 else -> {
                     onResponse(apiResponseData)
                 }
             }
         } else if (cursor == null) {
+            // The API failed on the first page: the cached rows below are an incomplete
+            // fallback, not the search's real result. Reported so the provider serves the
+            // failure instead of a fake final result.
+            onOfflineFallback()
             onResponse(searchFiles(query, order, userDrive))
         } else {
             // A failed page in the middle of the pagination must not silently end the listing:
