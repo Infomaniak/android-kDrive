@@ -23,6 +23,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.DocumentsContract
 import com.infomaniak.drive.R
+import kotlinx.coroutines.CompletableJob
 import kotlinx.coroutines.Job
 
 class DocumentCursor(
@@ -31,7 +32,15 @@ class DocumentCursor(
 ) : MatrixCursor(projection) {
     private var _extras = Bundle.EMPTY
 
-    var job: Job = Job()
+    var job: CompletableJob = Job()
+
+    /** Invoked once when the cursor is closed; cleared first so a double close only fires it once. */
+    @Volatile
+    var onClosed: (() -> Unit)? = null
+
+    /** Whether the listing currently filling (or having filled) this cursor produced a complete result. */
+    @Volatile
+    var isListingComplete: Boolean = false
 
     override fun getExtras(): Bundle {
         return _extras
@@ -42,8 +51,11 @@ class DocumentCursor(
     }
 
     override fun close() {
+        val handler = onClosed
+        onClosed = null
         super.close()
         if (isAutoCloseableJob) cancelJob()
+        handler?.invoke()
     }
 
     fun cancelJob() {

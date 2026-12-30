@@ -187,7 +187,7 @@ object FolderFilesProvider {
         userDrive: UserDrive,
         sortType: SortType,
         isFirstPage: Boolean = true,
-        transaction: (files: ArrayList<File>) -> Unit,
+        transaction: (files: ArrayList<File>, isComplete: Boolean) -> Unit,
         okHttpClient: OkHttpClient? = null,
     ) {
         val folderProxy = FileController.getFileById(realm, folderId)
@@ -207,9 +207,19 @@ object FolderFilesProvider {
             okHttpClient = currentOkHttpClient,
         )
 
-        transaction(folderFilesProviderResult?.folderFiles ?: arrayListOf())
+        // The outcome travels with the rows, page by page in order: the last value a consumer
+        // observes is the listing's final outcome. A local fallback is complete only when the
+        // cached folder row itself was fully synced; a failed page reports false and stops the
+        // recursion.
+        transaction(
+            folderFilesProviderResult?.folderFiles ?: arrayListOf(),
+            folderFilesProviderResult?.isComplete == true,
+        )
 
-        if (folderFilesProviderResult?.isComplete == false) getCloudStorageFiles(
+        // A local fallback answers the first page from the cache: it never carries the remote
+        // cursor, so recursing on it would fetch page 1 again and append duplicate rows.
+        val isRemotePageIncomplete = folderFilesProviderResult?.let { !it.isComplete && !it.isLocalFallback } == true
+        if (isRemotePageIncomplete) getCloudStorageFiles(
             realm = realm,
             folderId = folderId,
             userDrive = userDrive,
@@ -308,7 +318,7 @@ object FolderFilesProvider {
 
         ensureActive()
 
-        handleRemoteFiles(realm, apiResponse, folderFilesProviderArgs, folderProxy)
+        handleRemoteFiles(realm, apiResponse, folderFilesProviderArgs, folderProxy, okHttpClient)
     }
 
     private fun handleRemoteFiles(
@@ -361,7 +371,14 @@ object FolderFilesProvider {
         SentryLog.i(TAG, "loadFromLocal")
         val localFolderWithoutChildren = folderProxy?.let { realm.copyFromRealm(it, 1) } ?: return null
         val sortedFolderFiles = if (withChildren) FileController.getLocalSortedFolderFiles(folderProxy, order) else arrayListOf()
-        return FolderFilesProviderResult(folder = localFolderWithoutChildren, folderFiles = sortedFolderFiles, isComplete = true)
+        // Never pretend a failed or partial listing is complete: the caller would serve the
+        // stale cache as a final result, or wipe the cursor's content.
+        return FolderFilesProviderResult(
+            folder = localFolderWithoutChildren,
+            folderFiles = sortedFolderFiles,
+            isComplete = folderProxy.isComplete == true,
+            isLocalFallback = true,
+        )
     }
 
     private fun needToLoadFromRemote(sourceRestrictionType: SourceRestrictionType, folderProxy: File?): Boolean {
@@ -503,6 +520,7 @@ object FolderFilesProvider {
         val folderFiles: ArrayList<File>,
         val isComplete: Boolean,
         val cursor: String? = null,
+        val isLocalFallback: Boolean = false,
     )
 
     enum class SourceRestrictionType {
