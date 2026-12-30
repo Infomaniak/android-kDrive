@@ -379,7 +379,7 @@ class FileInfoActionsView @JvmOverloads constructor(
         } else {
             ownerFragment.requireContext().apply {
                 trackFileActionEvent(MatomoName.SendFileCopy)
-                val userDrive = UserDrive(sharedWithMe = isSharedWithMe)
+                val userDrive = UserDrive(driveId = currentFile.driveId, sharedWithMe = isSharedWithMe)
                 shareFile { CloudStorageProvider.createShareFileUri(context, currentFile, userDrive) }
             }
         }
