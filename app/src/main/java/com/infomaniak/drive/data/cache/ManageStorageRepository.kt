@@ -21,7 +21,6 @@ import com.infomaniak.drive.utils.deleteUnchangedCacheFile
 import com.infomaniak.drive.utils.deleteUnchangedCacheFiles
 import com.infomaniak.drive.utils.scanManageStorage
 import dagger.hilt.android.qualifiers.ApplicationContext
-import io.realm.Realm
 import io.realm.exceptions.RealmFileException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -116,7 +115,7 @@ internal class ManageStorageRepository @Inject constructor(@param:ApplicationCon
         if (!java.io.File(configuration.path).isFile) return
         val coroutineContext = currentCoroutineContext()
         try {
-            Realm.getInstance(configuration).use { realm ->
+            FileController.getRealmInstance(configuration).use { realm ->
                 val unresolved = entries.filter { it.file.path !in names }.groupBy { checkNotNull(it.id) }
                 unresolved.keys.chunked(500).forEach { ids ->
                     coroutineContext.ensureActive()
