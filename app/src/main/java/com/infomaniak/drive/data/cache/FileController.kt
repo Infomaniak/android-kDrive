@@ -612,7 +612,18 @@ object FileController {
 
     fun getRealmConfiguration(userDrive: UserDrive?) = getRealmConfiguration(getDriveFileName(userDrive ?: UserDrive()))
 
-    fun getRealmInstance(userDrive: UserDrive? = null): Realm = Realm.getInstance(getRealmConfiguration(userDrive))
+    fun getRealmInstance(userDrive: UserDrive? = null): Realm = getRealmInstance(getRealmConfiguration(userDrive))
+
+    internal fun getRealmInstance(
+        configuration: RealmConfiguration,
+        openRealm: (RealmConfiguration) -> Realm = { Realm.getInstance(it) },
+        deleteRealm: (RealmConfiguration) -> Unit = { Realm.deleteRealm(it) },
+    ): Realm = try {
+        openRealm(configuration)
+    } catch (_: FileMigration.OldSchemaVersionException) {
+        deleteRealm(configuration)
+        openRealm(configuration)
+    }
 
     private fun getRealmConfiguration(dbName: String): RealmConfiguration {
         return RealmConfiguration.Builder()
