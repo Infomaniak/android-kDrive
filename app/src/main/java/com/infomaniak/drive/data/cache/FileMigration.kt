@@ -17,7 +17,6 @@
  */
 package com.infomaniak.drive.data.cache
 
-import androidx.core.os.bundleOf
 import com.infomaniak.drive.data.models.DropBox
 import com.infomaniak.drive.data.models.File
 import com.infomaniak.drive.data.models.FileActivity
@@ -31,7 +30,6 @@ import com.infomaniak.drive.data.models.file.dropbox.DropBoxCapabilities
 import com.infomaniak.drive.data.models.file.dropbox.DropBoxSize
 import com.infomaniak.drive.data.models.file.dropbox.DropBoxValidity
 import com.infomaniak.drive.data.models.file.sharelink.ShareLinkCapabilities
-import com.infomaniak.drive.utils.AccountUtils
 import io.realm.DynamicRealm
 import io.realm.FieldAttribute
 import io.realm.RealmMigration
@@ -404,22 +402,13 @@ class FileMigration : RealmMigration {
     }
 
     private fun temporaryMigrationFixToV2(realm: DynamicRealm, schema: RealmSchema) {
-        val offlineFile = realm.where("File").equalTo("isOffline", true).findFirst()
-
         // Delete all realm DB
         realm.deleteAll()
         // Continue migration
         schema["Rights"]?.isEmbedded = true
-
-        // Logout the current user if there is at least one offline file
-        offlineFile?.let {
-            // Logout current user
-            AccountUtils.reloadApp?.invoke(bundleOf(LOGOUT_CURRENT_USER_TAG to true))
-        }
     }
 
     companion object {
         const val DB_VERSION = 12L // Must be bumped when the schema changes
-        const val LOGOUT_CURRENT_USER_TAG = "logout_current_user_tag"
     }
 }

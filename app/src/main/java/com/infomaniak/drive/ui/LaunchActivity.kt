@@ -42,7 +42,6 @@ import com.infomaniak.drive.MatomoDrive.trackUserId
 import com.infomaniak.drive.data.api.ErrorCode
 import com.infomaniak.drive.data.api.publicshare.PublicShareApiRepository
 import com.infomaniak.drive.data.cache.DriveInfosController
-import com.infomaniak.drive.data.cache.FileMigration
 import com.infomaniak.drive.data.models.ShareLink
 import com.infomaniak.drive.data.models.deeplink.DeeplinkExternalFilePath.Folder
 import com.infomaniak.drive.data.models.deeplink.DeeplinkFilePath.File
@@ -107,7 +106,6 @@ class LaunchActivity : EdgeToEdgeActivity() {
 
         lifecycleScope.launch {
             handleRestoreFromBackup()
-            logoutCurrentUserIfNeeded() // Rights v2 migration temporary fix
             handleLaunchArgs()
             if (deeplinkType?.isHandled == false) {
                 PublicShareUtils.openDeepLinkInBrowser(activity = this@LaunchActivity, intent.data.toString())
@@ -309,15 +307,6 @@ class LaunchActivity : EdgeToEdgeActivity() {
                 setPublicShareActivityArgs(driveId, publicShareUuid, isExpired = true)
             }
             else -> SentryLog.e(PUBLIC_SHARE_TAG, "Error during getPublicShareFile: ${error?.code} / ${error?.description}")
-        }
-    }
-
-    private suspend fun logoutCurrentUserIfNeeded() = withContext(Dispatchers.IO) {
-        intent.extras?.getBoolean(FileMigration.LOGOUT_CURRENT_USER_TAG)?.let { needLogoutCurrentUser ->
-            if (needLogoutCurrentUser) {
-                if (AccountUtils.currentUser == null) AccountUtils.requestCurrentUser()
-                AccountUtils.currentUser?.let { AccountUtils.removeUserAndDeleteToken(this@LaunchActivity, it) }
-            }
         }
     }
 
