@@ -72,6 +72,7 @@ import io.sentry.SentryEvent
 import io.sentry.SentryLevel
 import io.sentry.protocol.Message
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -100,7 +101,13 @@ class CloudStorageProvider : DocumentsProvider() {
 
     private lateinit var cacheDir: IOFile
     private val cloudScope = CoroutineScope(
-        CoroutineName("CloudStorage") + Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        CoroutineName("CloudStorage") + Executors.newSingleThreadExecutor().asCoroutineDispatcher() +
+            CoroutineExceptionHandler { _, throwable ->
+                // Without this handler a failure thrown in an asynchronous listing (or any other
+                // background work of this scope) is delivered to the default uncaught exception
+                // handler and kills the app. Cancellation is never reported through this handler.
+                SentryLog.e(TAG, "Asynchronous SAF work failed", throwable)
+            }
     )
 
     private fun isProviderDisabled(): Boolean {
