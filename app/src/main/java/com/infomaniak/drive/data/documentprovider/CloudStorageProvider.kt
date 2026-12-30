@@ -28,11 +28,13 @@ import android.database.Cursor
 import android.database.MatrixCursor
 import android.graphics.Point
 import android.net.Uri
+import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.Handler
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import android.os.StrictMode
+import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.DocumentsProvider
 import android.provider.Settings
@@ -74,6 +76,7 @@ import io.sentry.SentryEvent
 import io.sentry.SentryLevel
 import io.sentry.protocol.Message
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -109,6 +112,19 @@ class CloudStorageProvider : DocumentsProvider() {
                 // background work of this scope) is delivered to the default uncaught exception
                 // handler and kills the app. Cancellation is never reported through this handler.
                 SentryLog.e(TAG, "Asynchronous SAF work failed", throwable)
+            }
+    )
+
+    // Searches run on their own bounded scope instead of [cloudScope]: its single thread is
+    // shared with the folder listings and the queryRoots refresh, and a new search must not
+    // queue behind a folder listing or behind a superseded search's in-flight page.
+    private val searchScope = CoroutineScope(
+        CoroutineName("CloudStorageSearch") + Dispatchers.IO.limitedParallelism(MAX_SEARCH_THREADS) +
+            CoroutineExceptionHandler { _, throwable ->
+                // Searches record their own failures on the slot; this handler is the last
+                // resort for a Throwable escaping the coroutine (e.g. an Error), so the app is
+                // not killed. Cancellation is never reported through this handler.
+                SentryLog.e(TAG, "Asynchronous SAF search crashed", throwable)
             }
     )
 
@@ -733,94 +749,282 @@ class CloudStorageProvider : DocumentsProvider() {
     ): Cursor = withLaxStrictMode {
         SentryLog.d(TAG, "querySearchDocuments(), rootId=$rootId, projectionSize=${projection?.size}, $currentParentDocumentId")
 
+        // Clients always receive snapshot copies of the slot; the slot's own cursor keeps the
+        // full default projection so any requested projection can be served again afterwards.
         val cursor = DocumentCursor(projection ?: DEFAULT_DOCUMENT_PROJECTION, isAutoCloseableJob = false)
 
-        if (searchParentIsNotSearchable()) {
+        // The global is mutated by concurrent folder listings: read it once, so the key, the
+        // notification uri and the launched search all describe the same folder.
+        val parentDocumentId = currentParentDocumentId
+        if (parentDocumentId == null || searchParentIsNotSearchable(parentDocumentId)) {
             val errorText = context?.getString(R.string.cloudStorageQuerySearchImpossibleSelectDrive)
             cursor.extras = bundleOf(DocumentsContract.EXTRA_ERROR to errorText)
             return cursor
         }
 
-        val parentDocumentId = currentParentDocumentId!!
         val synchronous = shouldListSynchronously()
-
+        val requestKey = SafSearchSlotPolicy.SearchSlotKey(
+            rootId = rootId,
+            query = query,
+            userId = getUserId(parentDocumentId).toInt(),
+            driveId = getDriveFromDocId(parentDocumentId).id,
+            sharedWithMe = comeFromSharedWithMe(parentDocumentId),
+        )
         val uri = DocumentCursor.createUri(context, "$rootId/search/$query")
 
-        if (uri == oldSearchUri) {
-            cursor.restore(oldSearchCursor!!)
-            cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to false)
-            cursor.setNotificationUri(context?.contentResolver, uri)
-            return cursor
+        // Decide and install under the registry lock, so two concurrent queries cannot both
+        // observe the same stale slot and both start a search for the same request.
+        var startedHere = false
+        var awaitCompletion = false
+        val slot: SearchSlot = synchronized(searchSlotLock) {
+            val decision = SafSearchSlotPolicy.decide(
+                slot = searchSlot?.let { current -> synchronized(current.cursor) { current.toInfo() } },
+                requestKey = requestKey,
+                nowMillis = SystemClock.elapsedRealtime(),
+                synchronous = synchronous,
+            )
+            when (decision) {
+                SafSearchSlotPolicy.SearchDecision.StartNew -> {
+                    startedHere = true
+                    awaitCompletion = synchronous
+                    startSearchSlot(uri, query, requestKey, parentDocumentId)
+                }
+                SafSearchSlotPolicy.SearchDecision.AwaitThenServe -> {
+                    awaitCompletion = true
+                    searchSlot!!
+                }
+                SafSearchSlotPolicy.SearchDecision.ServeError -> {
+                    val current = searchSlot!!
+                    // A synchronous caller must not receive a failed search as a cursor: fail
+                    // explicitly instead. An offline fallback keeps serving its cached rows.
+                    if (synchronous) {
+                        synchronized(current.cursor) {
+                            if (current.state != SafSearchSlotPolicy.SearchSlotState.OfflineFallback) {
+                                throwCloudListingFailed("search failed")
+                            }
+                        }
+                    }
+                    current
+                }
+                SafSearchSlotPolicy.SearchDecision.ServeLoading,
+                SafSearchSlotPolicy.SearchDecision.ServeFinal,
+                -> searchSlot!!
+            }
         }
 
-        oldSearchCursor?.close()
-        oldSearchUri = uri
-        oldSearchCursor = cursor
+        if (awaitCompletion) {
+            awaitSearchCompletionForSynchronousCaller(slot)
+        } else if (startedHere) {
+            // DocumentsUI renders an empty cursor as "No matches" even while it is still
+            // loading, and it fires a search after every 750 ms typing pause: wait a bounded
+            // moment for the first page (or the search's outcome) so a fast response is not
+            // rendered as an empty result. This runs on this query's binder thread.
+            runBlocking {
+                withTimeoutOrNull(SEARCH_FIRST_PAGE_WAIT_MILLIS) { slot.firstPageArrived.await() }
+            }
+        }
 
-        launchSearchListing(cursor, uri, query, parentDocumentId, synchronous)
-
-        cursor.extras = bundleOf(DocumentsContract.EXTRA_LOADING to !synchronous)
-        cursor.setNotificationUri(context?.contentResolver, uri)
+        if (restoreSearchSlotSnapshot(cursor, slot, uri)) notifySearchChanged(uri)
         return cursor
     }
 
     /** Root, user id, and shared-with-me / my-shares entries are not searchable folders. */
-    private fun searchParentIsNotSearchable(): Boolean =
-        currentParentDocumentId == null ||
-            currentParentDocumentId == getUserId(currentParentDocumentId!!) ||
-            getFileIdFromDocumentId(currentParentDocumentId!!) == SHARED_WITHME_FOLDER_ID ||
-            getFileIdFromDocumentId(currentParentDocumentId!!) == MY_SHARES_FOLDER_ID
+    private fun searchParentIsNotSearchable(parentDocumentId: String): Boolean =
+        parentDocumentId == getUserId(parentDocumentId) ||
+            getFileIdFromDocumentId(parentDocumentId) == SHARED_WITHME_FOLDER_ID ||
+            getFileIdFromDocumentId(parentDocumentId) == MY_SHARES_FOLDER_ID
 
-    private fun launchSearchListing(
-        cursor: DocumentCursor,
+    /**
+     * Installs a fresh slot for a new search and launches it. The search it replaces is
+     * cancelled: its pages stop at the next [DocumentCursor.job.ensureActive] check instead of
+     * paging through the whole drive on the search scope.
+     */
+    private fun startSearchSlot(
         uri: Uri,
         query: String,
+        requestKey: SafSearchSlotPolicy.SearchSlotKey,
         parentDocumentId: String,
-        synchronous: Boolean,
-    ) {
-        val driveId = getDriveFromDocId(parentDocumentId).id
-        val userId = getUserId(parentDocumentId)
-        val userDrive = UserDrive(userId.toInt(), driveId, comeFromSharedWithMe(parentDocumentId))
+    ): SearchSlot {
+        searchSlot?.let { previous ->
+            // A superseded search has no client left on its old uri: mark it before cancelling
+            // so its completion never notifies that uri. Such a notification would re-trigger a
+            // stale query of the old text, which would restart the old search and cancel the
+            // newer one the user is actually waiting for.
+            previous.superseded = true
+            previous.cursor.cancelJob()
+        }
+        val slot = SearchSlot(DocumentCursor(DEFAULT_DOCUMENT_PROJECTION, isAutoCloseableJob = false), requestKey)
+        searchSlot = slot
+        launchSearchListing(slot, uri, query, parentDocumentId)
+        return slot
+    }
 
-        try {
-            cursor.launchListing(synchronous) {
-                try {
-                    FileController.cloudStorageSearch(userDrive, query, onResponse = { files ->
-                        cursor.job.ensureActive()
-                        files.forEach { file ->
-                            cursor.addFile(file, createFileDocumentId(parentDocumentId, file.id))
-                            cursor.job.ensureActive()
+    /**
+     * Runs the search on the dedicated [searchScope] — never on the caller's thread, and never
+     * on the folder listings' single-threaded scope, where it would queue behind them — filling
+     * the slot's cursor page by page. The asynchronous body never throws: failures are recorded
+     * on the slot and served as an error to the next query. Only a synchronous caller observes
+     * the failure explicitly (see [awaitSearchCompletionForSynchronousCaller]).
+     */
+    private fun launchSearchListing(slot: SearchSlot, uri: Uri, query: String, parentDocumentId: String) {
+        val slotCursor = slot.cursor
+        val userDrive = UserDrive(
+            userId = getUserId(parentDocumentId).toInt(),
+            driveId = getDriveFromDocId(parentDocumentId).id,
+            sharedWithMe = comeFromSharedWithMe(parentDocumentId),
+        )
+
+        val listing = searchScope.launch(slotCursor.job) {
+            var offlineFallback = false
+            try {
+                FileController.cloudStorageSearch(
+                    userDrive = userDrive,
+                    query = query,
+                    onResponse = { files -> onSearchPageReceived(slot, uri, parentDocumentId, files) },
+                    onOfflineFallback = { offlineFallback = true },
+                )
+                // The final state transitions under the same monitor as the row writes, so a
+                // snapshot reader always captures rows and outcome atomically. A cancelled slot
+                // keeps the Cancelled outcome its completion handler writes: it must never be
+                // served as a success it can no longer notify.
+                synchronized(slotCursor) {
+                    if (slotCursor.job.isActive) {
+                        slot.state = if (offlineFallback) {
+                            SafSearchSlotPolicy.SearchSlotState.OfflineFallback
+                        } else {
+                            SafSearchSlotPolicy.SearchSlotState.Succeeded
                         }
-                        // Notify even for an empty result set so that observing clients are always updated.
-                        context?.contentResolver?.notifyChange(uri, null)
-                    })
-                } catch (exception: CancellationException) {
-                    throw exception
-                } catch (exception: IllegalStateException) {
-                    // An asynchronous listing fails inside its coroutine, outside the caller's
-                    // try/catch below: drop the cached state here as well so a requery reruns
-                    // the search instead of restoring the failed partial rows.
-                    dropSearchStateIfCurrent(cursor)
-                    throw exception
+                        slot.finishedAtMillis = SystemClock.elapsedRealtime()
+                    }
                 }
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                synchronized(slotCursor) {
+                    slot.state = SafSearchSlotPolicy.SearchSlotState.Failed
+                    slot.finishedAtMillis = SystemClock.elapsedRealtime()
+                }
+                SentryLog.e(TAG, "Asynchronous SAF search failed", exception)
             }
-        } catch (exception: CancellationException) {
-            throw exception
-        } catch (exception: IllegalStateException) {
-            // The search failed after its state was cached: drop it, when it still belongs to
-            // this cursor, so a retry reruns the search instead of restoring the failed,
-            // partial cursor as complete.
-            dropSearchStateIfCurrent(cursor)
-            throw exception
+        }
+        listing.invokeOnCompletion { cause -> onSearchCompleted(slot, uri, cause) }
+    }
+
+    /** Writes one page of search rows under the slot's monitor, then notifies the search uri. */
+    private fun onSearchPageReceived(slot: SearchSlot, uri: Uri, parentDocumentId: String, files: ArrayList<File>) {
+        val slotCursor = slot.cursor
+        synchronized(slotCursor) {
+            slotCursor.job.ensureActive()
+            files.forEach { file ->
+                slotCursor.addFile(file, createFileDocumentId(parentDocumentId, file.id))
+                slotCursor.job.ensureActive()
+            }
+        }
+        // Releases the bounded first-page wait of the query that launched this search, even for
+        // an empty first page.
+        slot.firstPageArrived.complete(Unit)
+        if (slot.superseded) return
+        // Notify even for an empty result set so that observing clients are always updated.
+        notifySearchChanged(uri)
+    }
+
+    /**
+     * Runs for every outcome of the search (success with zero rows, failure, crash,
+     * cancellation): records the outcome on a slot still marked running, then notifies the
+     * search uri so an observing client re-queries the final rows instead of waiting forever.
+     * A superseded search stays quiet: its uri has no client anymore, and notifying it would
+     * re-trigger a stale query of the old text, which would restart the old search and cancel
+     * the current one.
+     */
+    private fun onSearchCompleted(slot: SearchSlot, uri: Uri, cause: Throwable?) {
+        val notify: Boolean = synchronized(slot.cursor) {
+            if (slot.state == SafSearchSlotPolicy.SearchSlotState.Running) {
+                slot.state = when (cause) {
+                    null -> SafSearchSlotPolicy.SearchSlotState.Succeeded
+                    is CancellationException -> SafSearchSlotPolicy.SearchSlotState.Cancelled
+                    else -> SafSearchSlotPolicy.SearchSlotState.Failed
+                }
+                slot.finishedAtMillis = SystemClock.elapsedRealtime()
+            }
+            !slot.superseded
+        }
+        // Also releases the bounded first-page wait of a search that ended before its first page.
+        slot.firstPageArrived.complete(Unit)
+        if (notify) notifySearchChanged(uri)
+    }
+
+    /**
+     * A synchronous caller reads the returned cursor once: a partial search would look like
+     * "No matches" or a truncated result forever. It waits for the running search (or the one
+     * it just started) to finish, then is served its rows, or fails explicitly.
+     */
+    private fun awaitSearchCompletionForSynchronousCaller(slot: SearchSlot) {
+        runBlocking {
+            withTimeoutOrNull(SYNC_LISTING_TIMEOUT_SECONDS * 1000L) { slot.cursor.job.join() }
+                ?: throwCloudListingFailed("search still in progress after $SYNC_LISTING_TIMEOUT_SECONDS seconds")
+        }
+        // join() also returns normally when the search was cancelled (superseded by a newer
+        // query), not only when it finished: its rows must never be served as complete.
+        if (slot.cursor.job.isCancelled) throwCloudListingFailed("search was cancelled")
+        synchronized(slot.cursor) {
+            when (slot.state) {
+                SafSearchSlotPolicy.SearchSlotState.Succeeded,
+                SafSearchSlotPolicy.SearchSlotState.OfflineFallback,
+                -> Unit // served below, with the offline fallback's error extras when applicable
+                else -> throwCloudListingFailed("search failed")
+            }
         }
     }
 
-    private fun dropSearchStateIfCurrent(cursor: DocumentCursor) {
-        if (oldSearchCursor === cursor) {
-            oldSearchUri = null
-            oldSearchCursor = null
+    /**
+     * Serves a snapshot of [slot]'s rows projected on [cursor]'s columns and registers the
+     * search notification uri, with the loading or error extras of the search's current state.
+     * Rows and state must be captured atomically: the search appends its final rows and
+     * transitions right after, under the same monitor the snapshot reads. The outcome travels
+     * with the snapshot: a cancelled or failed search is never exposed as a complete result.
+     *
+     * The search can also complete while the snapshot is being taken and the client registers
+     * its observer: its completion notification was then emitted before this client could
+     * observe it, so it is re-emitted here (returns true) and the client re-queries the final
+     * rows instead of waiting forever.
+     */
+    private fun restoreSearchSlotSnapshot(cursor: DocumentCursor, slot: SearchSlot, uri: Uri): Boolean {
+        val (extras, jobWasActive) = synchronized(slot.cursor) {
+            val extras = searchExtrasFor(slot.state)
+            cursor.restore(slot.cursor)
+            extras to slot.cursor.job.isActive
         }
+        cursor.extras = extras
+        cursor.setNotificationUri(context?.contentResolver, uri)
+        return jobWasActive && !slot.cursor.job.isActive && !slot.superseded
     }
+
+    private fun notifySearchChanged(uri: Uri) {
+        context?.contentResolver?.notifyChange(uri, null)
+    }
+
+    /**
+     * The extras of a search snapshot for [state]: loading only while the search is still
+     * running, the error text once it failed or fell back to cached rows. A SAF client shows
+     * the error instead of "No matches" for an empty (or partial) result.
+     */
+    private fun searchExtrasFor(state: SafSearchSlotPolicy.SearchSlotState): Bundle = when (state) {
+        SafSearchSlotPolicy.SearchSlotState.Running,
+        SafSearchSlotPolicy.SearchSlotState.Cancelled,
+        -> bundleOf(DocumentsContract.EXTRA_LOADING to true)
+        SafSearchSlotPolicy.SearchSlotState.Succeeded -> bundleOf(DocumentsContract.EXTRA_LOADING to false)
+        SafSearchSlotPolicy.SearchSlotState.Failed,
+        SafSearchSlotPolicy.SearchSlotState.OfflineFallback,
+        -> bundleOf(DocumentsContract.EXTRA_ERROR to searchErrorText)
+    }
+
+    /**
+     * Single point wiring the search error text into [DocumentsContract.EXTRA_ERROR], so
+     * swapping the wording is a one-line change. Reuses the existing "Results may be
+     * incomplete" string: the search either failed or fell back to cached rows.
+     */
+    private val searchErrorText: String
+        get() = context?.getString(R.string.errorNetworkDescription) ?: ""
 
     override fun openDocumentThumbnail(
         documentId: String,
@@ -1926,8 +2130,38 @@ class CloudStorageProvider : DocumentsProvider() {
             }
         }
 
-        private var oldSearchUri: Uri? = null
-        private var oldSearchCursor: DocumentCursor? = null
+        // The search slot: the live cursor and state of the currently running (or last
+        // finished) search, behind [searchSlotLock]. Clients only ever receive snapshot copies,
+        // so the slot cursor is never exposed to a client close() or concurrent iteration. Its
+        // lifetime is governed by the [SafSearchSlotPolicy] decisions alone: a newer search
+        // cancels it, and a stale reuse window makes the next query rebuild it.
+        private var searchSlot: SearchSlot? = null
+        private val searchSlotLock = Any()
+
+        // Bounded wait for the first page of a freshly launched search: DocumentsUI renders an
+        // empty cursor as "No matches" even while it is still loading, and fires a search after
+        // every 750 ms typing pause (SearchViewManager.SEARCH_DELAY_MS), so a fast response must
+        // be awaited before answering instead of flashing an empty result.
+        private const val SEARCH_FIRST_PAGE_WAIT_MILLIS = 1_500L
+        private const val MAX_SEARCH_THREADS = 2
+
+        /** A search slot: its live cursor, the search it fills it for, and that search's state. */
+        private class SearchSlot(
+            val cursor: DocumentCursor,
+            val requestKey: SafSearchSlotPolicy.SearchSlotKey,
+        ) {
+            /** Signals the first page of rows (possibly empty) arrived, for the first-page wait. */
+            val firstPageArrived = CompletableDeferred<Unit>()
+
+            var state = SafSearchSlotPolicy.SearchSlotState.Running
+            var finishedAtMillis = 0L
+
+            /** True once a newer search replaced this slot: its stale uri must not be notified. */
+            @Volatile
+            var superseded = false
+
+            fun toInfo() = SafSearchSlotPolicy.SearchSlotInfo(requestKey, state, finishedAtMillis)
+        }
 
         // Folder document ids whose slots must be dropped by the next query on them, guarded by
         // [childDocumentSlotsLock].
