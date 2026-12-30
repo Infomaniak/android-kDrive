@@ -146,13 +146,13 @@ object FileController {
         }
     }
 
-    fun generateAndSavePath(fileId: Int, userDrive: UserDrive): String {
+    fun generateAndSavePath(fileId: Int, driveId: Int, userDrive: UserDrive): String {
         return getRealmInstance(userDrive).use { realm ->
-            getFileById(realm, fileId)?.let { file ->
+            getFileProxyByUid(realm, fileId, driveId)?.let { file ->
                 file.path.ifEmpty {
-                    val generatedPath = generatePath(file, userDrive)
+                    val generatedPath = generatePath(file)
                     if (generatedPath.isNotBlank()) {
-                        CoroutineScope(Dispatchers.IO).launch { savePath(userDrive, fileId, generatedPath) }
+                        CoroutineScope(Dispatchers.IO).launch { savePath(userDrive, fileId, driveId) }
                     }
                     generatedPath
                 }
@@ -160,23 +160,31 @@ object FileController {
         }
     }
 
-    private fun savePath(userDrive: UserDrive, fileId: Int, generatedPath: String) {
+    private fun savePath(userDrive: UserDrive, fileId: Int, driveId: Int) {
         getRealmInstance(userDrive).use { realm ->
-            getFileById(realm, fileId)?.let { file ->
+            getFileProxyByUid(realm, fileId, driveId)?.let { file ->
                 realm.executeTransaction {
-                    if (file.isValid) file.path = generatedPath
+                    // A concurrent move may have blanked the path and re-anchored this row's
+                    // ancestry since the first generation: regenerate inside the write
+                    // transaction, never write a pre-move path back over a blanked one.
+                    if (file.isValid && file.path.isBlank()) file.path = generatePath(file)
                 }
             }
         }
     }
 
-    private tailrec fun generatePath(file: File, userDrive: UserDrive, recPath: StringBuilder = StringBuilder()): String {
-        // id > 0 to exclude other root parents, home root has priority
-        val folder = file.localParent?.createSnapshot()?.firstOrNull { it.id > 0 }
+    private tailrec fun generatePath(file: File, recPath: StringBuilder = StringBuilder()): String {
+        // Only trust a parent that actually owns the row: matching by id alone is ambiguous in
+        // multi-drive realms (ids collide across drives) and virtual collections also link rows
+        // through children without being filesystem ancestors. When no such parent resolves,
+        // refuse to invent a path ("") rather than guessing an unrelated ancestry.
+        val folder = file.localParent?.createSnapshot()?.firstOrNull {
+            it.id > 0 && it.id == file.parentId && it.driveId == file.driveId
+        }
         return when {
             folder == null -> ""
             folder.id == ROOT_ID -> recPath.insert(0, "/${file.name}").toString()
-            else -> generatePath(folder, userDrive, recPath.insert(0, "/${file.name}"))
+            else -> generatePath(folder, recPath.insert(0, "/${file.name}"))
         }
     }
 
@@ -185,6 +193,17 @@ object FileController {
             realm.where(File::class.java).equalTo(File::id.name, fileId).findFirst()
         }
         return customRealm?.let(block) ?: getRealmInstance(userDrive).use(block)
+    }
+
+    /**
+     * Returns the managed [File] matching [fileId] in the given [driveId], or null.
+     *
+     * Unlike [getFileProxyById], matching on the uid is unambiguous in realms holding files
+     * from several drives (e.g. the shared-with-me cache) where file ids alone can collide.
+     * The row stays managed by [realm] so callers can read and mutate it in place.
+     */
+    fun getFileProxyByUid(realm: Realm, fileId: Int, driveId: Int): File? {
+        return getFileByUid(realm, fileId, driveId)
     }
 
     fun getFileByUidOrId(fileId: Int, userDrive: UserDrive? = null): File? {
@@ -346,8 +365,24 @@ object FileController {
     fun renameFile(file: File, newName: String, realm: Realm? = null): ApiResponse<CancellableAction> {
         val apiResponse = ApiRepository.renameFile(file, newName)
         if (apiResponse.isSuccess()) {
-            updateFile(file.id, realm) { localFile ->
-                localFile.name = newName
+            // Update the uid-selected row: reselecting by bare id can rename another drive's
+            // colliding row and leave the renamed one stale in multi-drive realms.
+            val block: (Realm) -> Unit = { currentRealm ->
+                currentRealm.where(File::class.java)
+                    .equalTo(File::uid.name, file.uid)
+                    .findFirst()?.let { localFile ->
+                        currentRealm.executeTransaction {
+                            if (localFile.isValid) localFile.name = newName
+                        }
+                    }
+            }
+            try {
+                realm?.let(block) ?: getRealmInstance().use(block)
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                exception.printStackTrace()
+                Sentry.captureException(exception) { scope -> scope.setExtra("custom realm", "${realm != null}") }
             }
         }
         return apiResponse
@@ -648,7 +683,14 @@ object FileController {
                 .where(File::class.java)
                 .equalTo(File::id.name, folderId)
                 .findFirst()?.children?.where()?.getSortQueryByOrder(order)?.findAll()?.let { children ->
-                    ArrayList(currentRealm.copyFromRealm(children, 0))
+                    val files = ArrayList(currentRealm.copyFromRealm(children, 0))
+                    // Depth 0 does not follow links, and File.rights is an embedded object:
+                    // restore each row's rights so writable shared folders keep
+                    // hasCreationRight() (SAF rows need it for FLAG_DIR_SUPPORTS_CREATE).
+                    children.zip(files).forEach { (managed, copy) ->
+                        copy.rights = managed.rights?.let { currentRealm.copyFromRealm(it, 0) }
+                    }
+                    files
                 }
         } ?: ArrayList()
     }
