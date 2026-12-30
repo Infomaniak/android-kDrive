@@ -39,14 +39,35 @@ class FileRealmMigrationTest {
             configuration = configuration,
             openRealm = {
                 events += "open"
-                if (openings++ == 0) throw FileMigration.OldSchemaVersionException(9L)
+                if (openings++ < 2) throw FileMigration.OldSchemaVersionException(9L)
                 realm
             },
             deleteRealm = { events += "delete" },
         )
 
         assertSame(realm, result)
-        assertEquals(listOf("open", "delete", "open"), events)
+        assertEquals(listOf("open", "open", "delete", "open"), events)
+    }
+
+    @Test
+    fun `recreated File schema is reopened without deleting it again`() {
+        val configuration = mockk<RealmConfiguration>()
+        val realm = mockk<Realm>()
+        var openings = 0
+        var deleted = false
+
+        val result = FileController.getRealmInstance(
+            configuration = configuration,
+            openRealm = {
+                if (openings++ == 0) throw FileMigration.OldSchemaVersionException(9L)
+                realm
+            },
+            deleteRealm = { deleted = true },
+        )
+
+        assertSame(realm, result)
+        assertEquals(2, openings)
+        assertFalse(deleted)
     }
 
     @Test

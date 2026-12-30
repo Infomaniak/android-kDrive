@@ -72,6 +72,7 @@ object FileController {
 
     private const val REALM_DB_FILE = "kDrive-%d-%d.realm"
     private const val REALM_DB_SHARES_WITH_ME = "kDrive-%d-shares.realm"
+    private val realmRecoveryLock = Any()
 
     // Bound query size for large previews; 500 follows the existing storage repository batching.
     private const val OFFLINE_STATE_UID_QUERY_BATCH_SIZE = 500
@@ -621,8 +622,14 @@ object FileController {
     ): Realm = try {
         openRealm(configuration)
     } catch (_: FileMigration.OldSchemaVersionException) {
-        deleteRealm(configuration)
-        openRealm(configuration)
+        synchronized(realmRecoveryLock) {
+            try {
+                openRealm(configuration)
+            } catch (_: FileMigration.OldSchemaVersionException) {
+                deleteRealm(configuration)
+                openRealm(configuration)
+            }
+        }
     }
 
     private fun getRealmConfiguration(dbName: String): RealmConfiguration {
